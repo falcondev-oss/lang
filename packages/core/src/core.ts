@@ -1,191 +1,385 @@
-import type { Exact, IsUnion, Simplify, SingleKeyObject } from 'type-fest'
+import type { Exact, IsUnion, Simplify } from 'type-fest'
 
-// Symbol.for so translations stay recognized if the package is loaded twice (ESM + CJS)
-const tSymbol = Symbol.for('@falcondev-oss/lang/translation')
+/** Marks an object as one translation. A plain value, so translation files stay serializable. */
+const MARK = '$$t'
 
-/** A text with parameters, e.g. `(p: { max: number }) => \`Max ${p.max}\``. */
-// oxlint-disable-next-line typescript/no-explicit-any -- any parameter type is allowed
-export type TextFn<Params = any> = (params: Params) => string
+// [\s\S] so placeholders may span lines, like the type-level parsing
+const PLACEHOLDER = /\{\{([\s\S]*?)\}\}/g
 
-/** One text in one language: a string, or a function for texts with parameters. */
-export type Text = string | TextFn
+/** A value that `p(name).type(arg)` can write into a text. Serialized with `JSON.stringify`. */
+export type ParamArg = string | number | boolean | null | undefined
+
+/** Formats one parameter value for a language. Defined with `defineParam` in `createI18n()`. */
+// oxlint-disable-next-line typescript/no-explicit-any -- any value and argument type is allowed
+export type ParamFormatter<Value = any, Arg extends ParamArg = any> = (
+  lang: string,
+  value: Value,
+  arg: Arg,
+) => string
+
+/** All parameter types of an instance, by name. */
+export type ParamDefs = Record<string, ParamFormatter>
+
+/** The value type of a placeholder without a parameter type, like `{{amount}}`. */
+export type PlainParamValue = string | number | bigint
 
 /** Any (nested) object of translations, as built with `t()`, `group()` and plain object literals. */
 export type TranslationTree = Record<string, object>
 
+/** One translation, as returned by `t()` and stored in a translation tree. */
+export type TranslationEntry = { [MARK]: 1 }
+
+type Replace<
+  S extends string,
+  From extends string,
+  To extends string,
+> = S extends `${infer Head}${From}${infer Rest}` ? `${Head}${To}${Replace<Rest, From, To>}` : S
+
+// Mirrors `jsonArg()`. `}` is escaped so an argument cannot end its placeholder early.
+type JsonString<S extends string> = Replace<
+  Replace<
+    Replace<
+      Replace<
+        Replace<Replace<Replace<Replace<S, '\\', '\\\\'>, '"', '\\"'>, '\n', '\\n'>, '\r', '\\r'>,
+        '\t',
+        '\\t'
+      >,
+      '\b',
+      '\\b'
+    >,
+    '\f',
+    '\\f'
+  >,
+  '}',
+  '\\u007d'
+>
+
+type ArgLiteral<A> = A extends string
+  ? `"${JsonString<A>}"`
+  : A extends number | boolean | null
+    ? `${A}`
+    : never
+
+/** `p(name)`: one method per parameter type. Each returns the placeholder as a literal type. */
+export type ParamBuilder<Name extends string, D extends ParamDefs> = {
+  [F in keyof D & string]: D[F] extends ParamFormatter<never, infer A>
+    ? [A] extends [undefined]
+      ? () => `{{${Name}:${F}}}`
+      : <const Arg extends A>(arg: Arg) => `{{${Name}:${F}:${ArgLiteral<Arg>}}}`
+    : never
+}
+
+/** The inner parts of all `{{...}}` placeholders in a text. */
+type Placeholders<S extends string> = S extends `${string}{{${infer Inner}}}${infer Rest}`
+  ? Inner | Placeholders<Rest>
+  : never
+
+type ParamName<Inner extends string> = Inner extends `${infer Name}:${string}` ? Name : Inner
+
+type ParamType<Inner extends string> = Inner extends `${string}:${infer F}:${string}`
+  ? F
+  : Inner extends `${string}:${infer F}`
+    ? F
+    : ''
+
+/** The text with every placeholder reduced to its name: `{{createdAt:date:"short"}}` → `{{createdAt}}`. */
+export type StripParams<S extends string> = S extends `${infer Head}{{${infer Inner}}}${infer Rest}`
+  ? `${Head}{{${ParamName<Inner>}}}${StripParams<Rest>}`
+  : S
+
+type ParamSignature<S extends string> = {
+  [Inner in Placeholders<S> as ParamName<Inner>]: ParamType<Inner>
+}
+
+type ParamValue<F> = F extends ParamFormatter<infer Value> ? Value : never
+
+/** The parameters object of a text with placeholders. */
+export type Params<S extends string, D extends ParamDefs> = Simplify<{
+  [Inner in Placeholders<S> as ParamName<Inner>]: ParamType<Inner> extends keyof D
+    ? ParamValue<D[ParamType<Inner>]>
+    : PlainParamValue
+}>
+
+// The checks below are generic constraints, not intersections: a string literal intersected with an
+// error string becomes `never`, which hides the message. A valid value resolves to `string`.
+
+type UnknownParamTypes<S extends string, D extends ParamDefs> = Exclude<
+  ParamType<Placeholders<S>>,
+  keyof D | ''
+>
+
+type CheckedText<S extends string, D extends ParamDefs> = [UnknownParamTypes<S, D>] extends [never]
+  ? S
+  : `Unknown parameter type '${UnknownParamTypes<S, D>}'. Define it in createI18n({ parameter })`
+
+type KeyObjectMessage = 'The key object of t() must have exactly one key'
+
+type KeyObjectCheck<Base, D extends ParamDefs> = [keyof Base] extends [never]
+  ? KeyObjectMessage
+  : IsUnion<keyof Base> extends true
+    ? KeyObjectMessage
+    : [UnknownParamTypes<Base[keyof Base] & string, D>] extends [never]
+      ? unknown
+      : CheckedText<Base[keyof Base] & string, D>
+
 /**
- * Result type of `useLang()`: every translation becomes a string, or a function for texts with parameters.
- *
- * The string type lists all languages (`"[en]: Save" | "[de]: Speichern"`) so you can read the
- * translations when hovering in your editor. At runtime it is just the text of the current language.
+ * Type of the base text of `t()`: the text itself, or an error message if it is invalid. A key
+ * object is intersected with its check instead; `Base` must stay at the top level of this type,
+ * or TypeScript does not infer the object with literal types.
  */
-export type Translated<T, L extends string> =
-  T extends Record<L, string>
-    ? { [Lang in L]: `[${Lang}]: ${T[Lang]}` }[L]
-    : T extends Record<L, TextFn<infer Params>>
-      ? (params: Params) => string
-      : T extends TranslationTree
-        ? { readonly [K in keyof T]: Translated<T[K], L> }
-        : never
+export type CheckedBase<Base, D extends ParamDefs> =
+  | (Base extends string ? CheckedText<Base, D> : never)
+  | (Base & (Base extends string ? never : KeyObjectCheck<Base, D>))
 
-export interface UseLang<T extends TranslationTree, L extends string> {
-  /** All translations in the current language. */
-  (): Translated<T, L>
-  /** The subtree returned by `scope`, in the current language. */
-  <Scoped extends TranslationTree>(scope: (translations: T) => Scoped): Translated<Scoped, L>
+type ParamTypeMessage<Name extends PropertyKey, F> = F extends ''
+  ? `Parameter {{${Name & string}}} must have no type, like in the base text`
+  : `Parameter {{${Name & string}}} must have the type '${F & string}', like in the base text`
+
+type ParamIssues<
+  S extends string,
+  Text extends string,
+  Base = ParamSignature<S>,
+  Own = ParamSignature<Text>,
+> =
+  | {
+      [Name in keyof Base]: Name extends keyof Own
+        ? Own[Name] extends Base[Name]
+          ? never
+          : ParamTypeMessage<Name, Base[Name]>
+        : `Missing parameter {{${Name & string}}} from the base text`
+    }[keyof Base]
+  | {
+      [
+        Name in Exclude<keyof Own, keyof Base>
+      ]: `Unknown parameter {{${Name & string}}}: the base text has no such parameter`
+    }[Exclude<keyof Own, keyof Base>]
+
+/** Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages. */
+export type CheckedOthers<S extends string, Others, Langs extends string> = {
+  [Lang in Langs]: Lang extends keyof Others
+    ? Others[Lang] extends string
+      ? [ParamIssues<S, Others[Lang]>] extends [never]
+        ? string
+        : `${ParamIssues<S, Others[Lang]>}`
+      : string
+    : string
 }
 
-/** The part of a `createLang()` instance that framework adapters need. */
-export type Lang<L extends string> = {
-  readonly languages: readonly L[]
-  createUseLang: <T extends TranslationTree>(currentLang: L, translations: T) => UseLang<T, L>
-}
-
-/** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
-type BaseText<Base> = Base extends Text ? Base : Base[keyof Base]
-
-/** What the other languages must provide: a string, or a function with the same parameters. */
-type OtherText<Base> = Base extends TextFn<infer Params> ? TextFn<Params> : string
-
-type ItemKey<Item, L extends string, B extends L> = Item extends { _key: infer Key extends string }
-  ? Key
-  : Item extends Record<L, Text>
-    ? Item[B] extends infer Key extends string
-      ? Key
-      : never
-    : keyof Item & string
+type ItemKey<Item, B extends string> = Item extends TranslationEntry
+  ? Item extends Record<B, infer Key extends string>
+    ? Key
+    : never
+  : keyof Item & string
 
 type DuplicateKeys<
   Items extends readonly unknown[],
-  L extends string,
-  B extends L,
+  B extends string,
   Seen = never,
 > = Items extends readonly [infer Head, ...infer Rest]
-  ? (ItemKey<Head, L, B> & Seen) | DuplicateKeys<Rest, L, B, Seen | ItemKey<Head, L, B>>
+  ? | (StripParams<ItemKey<Head, B>> & Seen)
+    | DuplicateKeys<Rest, B, Seen | StripParams<ItemKey<Head, B>>>
   : never
 
 // Maps each `group()` argument to an error string if it is invalid. Intersected with the arguments,
 // so the error shows up at the offending argument.
-export type GroupCheck<Items extends readonly unknown[], L extends string, B extends L> = {
-  [I in keyof Items]: [ItemKey<Items[I], L, B>] extends [never]
-    ? Items[I] extends Record<L, Text>
-      ? 'Texts with parameters need a key in group(): t({ key: (p) => ... }, ...)'
-      : 'Nested object in group() must have exactly one key'
-    : IsUnion<ItemKey<Items[I], L, B>> extends true
+export type GroupCheck<Items extends readonly unknown[], B extends string> = {
+  [I in keyof Items]: [ItemKey<Items[I], B>] extends [never]
+    ? 'Nested object in group() must have exactly one key'
+    : IsUnion<ItemKey<Items[I], B>> extends true
       ? 'Nested object in group() must have exactly one key'
-      : ItemKey<Items[I], L, B> extends DuplicateKeys<Items, L, B>
-        ? `Duplicate key in group(): ${ItemKey<Items[I], L, B>}`
+      : StripParams<ItemKey<Items[I], B>> extends DuplicateKeys<Items, B>
+        ? `Duplicate key in group(): ${StripParams<ItemKey<Items[I], B>>}`
         : unknown
 }
 
-export type GroupType<Items extends readonly object[], L extends string, B extends L> = Simplify<{
-  [Item in Items[number] as ItemKey<Item, L, B>]: Item extends Record<L, Text>
-    ? Item
+// A text in a group drops its base text: the key already is the base text
+export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
+  [Item in Items[number] as ItemKey<Item, B>]: Item extends TranslationEntry
+    ? Simplify<Omit<Item, B>>
     : Item[keyof Item]
 }>
 
-// Picked subtrees are cached per tree object and language, so repeated `useLang()` calls are cheap
-// and return the same (frozen) object. That keeps references stable for React and Vue.
-const pickCache = new WeakMap<object, Map<string, object>>()
+type BaseText<Key extends string, E, B extends string> =
+  E extends Record<B, infer S extends string> ? S : Key
 
-function pickLang(tree: object, lang: string): object {
-  let byLang = pickCache.get(tree)
-  if (!byLang) pickCache.set(tree, (byLang = new Map()))
+type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> = [
+  Placeholders<S>,
+] extends [never]
+  ? { [Lang in L]: `[${Lang}]: ${Lang extends B ? S : E[Lang & keyof E] & string}` }[L]
+  : ((params: Params<S, D>) => string) & {
+      [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
+    }
 
-  const cached = byLang.get(lang)
-  if (cached) return cached
+/**
+ * Result type of `pickLang()`: every translation becomes a string, or a function for texts with
+ * parameters. Keys keep only the parameter names: `'Created on {{createdAt}}'`.
+ *
+ * The string type lists all languages (`"[en]: Save" | "[de]: Speichern"`) so you can read the
+ * translations when hovering in your editor. At runtime it is just the text of the picked language.
+ */
+export type Translated<T, L extends string, B extends L, D extends ParamDefs> = {
+  [K in keyof T & string as StripParams<K>]: T[K] extends TranslationEntry
+    ? TranslatedText<BaseText<K, T[K], B>, T[K], L, B, D>
+    : T[K] extends TranslationTree
+      ? Translated<T[K], L, B, D>
+      : never
+}
 
-  const picked = Object.freeze(
-    Object.fromEntries(
-      Object.entries(tree).map(([key, value]: [string, unknown]) => {
-        if (typeof value !== 'object' || value === null)
-          throw new Error(`Invalid translation object at key '${key}'`)
+/** A subtree of translations. A single translation is not allowed. */
+export type Subtree = TranslationTree & { readonly [MARK]?: never }
 
-        if (tSymbol in value) {
-          if (!(lang in value))
-            throw new Error(`Missing translation for lang '${lang}' at '${key}'`)
-          return [key, (value as Record<string, Text>)[lang]]
-        }
-        return [key, pickLang(value, lang)]
-      }),
-    ),
-  )
-  byLang.set(lang, picked)
-  return picked
+export interface PickedLang<T, L extends string, B extends L, D extends ParamDefs> {
+  /** All translations in the picked language. */
+  (): Translated<T, L, B, D>
+  /** The subtree returned by `scope`, in the picked language. */
+  <Scoped extends Subtree>(scope: (translations: T) => Scoped): Translated<Scoped, L, B, D>
+}
+
+/** The part of a `createI18n()` instance that framework adapters need. */
+export type I18n<L extends string, B extends L, D extends ParamDefs> = {
+  readonly languages: readonly L[]
+  readonly base: B
+  readonly params: D
+  pickLang: <T extends TranslationTree>(translations: T, lang: L) => PickedLang<T, L, B, D>
+}
+
+/** Type of the name passed to `p()`: a name that would break the placeholder is an error. */
+export type CheckedName<Name extends string> = Name extends `${string}${':' | '{' | '}'}${string}`
+  ? 'Parameter names must not contain : { }'
+  : Name
+
+/** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
+type SourceText<Base> = Base extends string ? Base : Base[keyof Base] & string
+
+// `const` type parameters infer readonly properties; hovers read better without them
+type Entry<Text, Others, B extends string> = {
+  -readonly [K in keyof (TranslationEntry & Record<B, Text> & Others)]: (TranslationEntry &
+    Record<B, Text> &
+    Others)[K]
+}
+
+/** The result of `t()`: one text, or a `{ key: text }` object for the keyed form. */
+export type TextResult<Base, Others, B extends string> = Base extends string
+  ? Entry<Base, Others, B>
+  : { -readonly [K in keyof Base]: Entry<Base[K], Others, B> }
+
+/** Defines a parameter type: how a value is formatted, and which argument it takes. */
+export type DefineParam<L extends string> = <Value, Arg extends ParamArg = undefined>(
+  format: (lang: L, value: Value, arg: Arg) => string,
+) => ParamFormatter<Value, Arg>
+
+function stripParams(text: string) {
+  return text.replace(PLACEHOLDER, (_, inner: string) => `{{${inner.split(':')[0]}}}`)
+}
+
+function jsonArg(arg: Exclude<ParamArg, undefined>) {
+  return JSON.stringify(arg).replaceAll('}', String.raw`\u007d`)
+}
+
+function hasParams(text: string) {
+  PLACEHOLDER.lastIndex = 0
+  return PLACEHOLDER.test(text)
+}
+
+function isEntry(value: object): value is TranslationEntry {
+  return MARK in value
 }
 
 /**
  * Creates the translation helpers for a fixed set of languages.
  *
- * @param options.base - The language the source texts are written in.
  * @param options.languages - All supported languages.
- * @param options.current - Returns the current language. Only needed for `text()`.
+ * @param options.base - The language the source texts are written in.
+ * @param options.parameter - Defines the parameter types that `p(name)` offers, e.g. `date`.
  *
  * @example
- * export const { t, group, text, createUseLang } = createLang({
- *   base: 'en',
+ * export const { t, p, group, pickLang } = createI18n({
  *   languages: ['en', 'de'],
- *   current: () => getLocale(),
+ *   base: 'en',
+ *   parameter: (defineParam) => ({
+ *     date: defineParam<Date, 'short' | 'long'>((lang, value, style) =>
+ *       new Intl.DateTimeFormat(lang, { dateStyle: style }).format(value),
+ *     ),
+ *   }),
  * })
  */
-export function createLang<
+export function createI18n<
   const LanguageList extends readonly [string, ...string[]],
   const BaseLanguage extends LanguageList[number],
+  const Defs extends ParamDefs = Record<never, never>,
 >({
-  base: baseLanguage,
   languages,
-  current,
+  base: baseLanguage,
+  parameter,
 }: {
-  base: BaseLanguage
   languages: LanguageList
-  current?: () => NoInfer<LanguageList[number]>
+  base: BaseLanguage
+  parameter?: (defineParam: DefineParam<LanguageList[number]>) => Defs
 }) {
   type Languages = LanguageList[number]
-  type TranslationObject = Record<Languages, Text>
+
+  const defineParam: DefineParam<Languages> = (format) => format as never
+  const params = (parameter?.(defineParam) ?? {}) as Defs
 
   function assertLanguage(lang: string): asserts lang is Languages {
     if (!languages.includes(lang)) throw new Error(`Unsupported language: '${lang}'`)
   }
 
   /**
-   * Defines one text. The first argument is the base-language text, the second the other languages.
+   * Writes a placeholder for a parameter with a type defined in `parameter`.
+   * For a plain value, write `{{name}}` directly into the text.
    *
-   * - Texts with parameters are arrow functions. The other languages get the same parameter type.
-   * - Pass `{ key: text }` as the first argument to give the text a custom key inside `group()`.
+   * @example
+   * t(`Created on ${p('createdAt').date('short')}`, { de: `Am ${p('createdAt').date('short')} erstellt` })
+   * // key: 'Created on {{createdAt:date:"short"}}'
+   */
+  function p<const Name extends string>(name: CheckedName<Name>): ParamBuilder<Name, Defs> {
+    if (/[:{}]/.test(name)) throw new Error(`Parameter names must not contain : { } ('${name}')`)
+    return Object.fromEntries(
+      Object.keys(params).map((type) => [
+        type,
+        (arg?: ParamArg) =>
+          arg === undefined ? `{{${name}:${type}}}` : `{{${name}:${type}:${jsonArg(arg)}}}`,
+      ]),
+    ) as ParamBuilder<Name, Defs>
+  }
+
+  /**
+   * Defines one text. The first argument is the base-language text, the second the other languages.
+   * Every language must use the same parameters with the same types.
+   * Pass `{ key: text }` as the first argument to put the text under a key of your choice.
    *
    * @example
    * t('Save', { de: 'Speichern' })
-   * t({ cancel: 'Cancel' }, { de: 'Abbrechen' }) // key `cancel` instead of `Cancel`
-   * t((p: { max: number }) => `At most ${p.max}`, { de: (p) => `Höchstens ${p.max}` })
+   * t('Discard {{amount}} items', { de: '{{amount}} Elemente verwerfen' })
+   * t({ cancel: 'Cancel' }, { de: 'Abbrechen' }) // { cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
    */
   function t<
-    const Base extends Text | Record<string, Text>,
+    const Base extends string | Record<string, string>,
     const Others extends Exact<
-      Record<Exclude<Languages, BaseLanguage>, OtherText<BaseText<Base>>>,
+      CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
       Others
     >,
-  >(base: Base & (Base extends Text ? unknown : SingleKeyObject<Base>), translations: Others) {
-    const isKeyed = typeof base === 'object'
-    const translation = {
-      [baseLanguage]: isKeyed ? Object.values(base)[0] : base,
+  >(base: CheckedBase<Base, Defs>, translations: Others) {
+    if (typeof base === 'string')
+      return { [MARK]: 1, [baseLanguage]: base, ...(translations as object) } as never
+
+    const [key, ...more] = Object.keys(base)
+    if (key === undefined || more.length > 0)
+      throw new Error('The key object of t() must have exactly one key')
+    const entry = {
+      [MARK]: 1,
+      [baseLanguage]: (base as Record<string, string>)[key],
       ...(translations as object),
-      ...(isKeyed && { _key: Object.keys(base)[0] }),
-      [tSymbol]: true,
     }
-    return translation as unknown as Simplify<
-      Readonly<
-        Record<BaseLanguage, BaseText<Base>> &
-          Others &
-          (Base extends Text ? unknown : { _key: keyof Base })
-      >
-    >
+    return { [key]: entry } as TextResult<Base, Others, BaseLanguage>
   }
 
-  type GroupItem = TranslationObject | TranslationTree
+  type GroupItem = TranslationEntry | TranslationTree
 
   /**
    * Collects texts into an object keyed by their base-language text (or custom key).
-   * A single-key object nests a subtree under that key. Duplicate keys are a type error.
+   * A single-key object puts a subtree or a text under that key. Duplicate keys are a type error.
    *
    * @example
    * group(
@@ -195,17 +389,12 @@ export function createLang<
    * )
    */
   function group<const Items extends readonly GroupItem[]>(
-    ...items: Items & GroupCheck<Items, Languages, BaseLanguage>
+    ...items: Items & GroupCheck<Items, BaseLanguage>
   ) {
     const entries = items.map((item): [string, object] => {
-      if (tSymbol in item) {
-        const translation = item as TranslationObject & { _key?: string }
-        const key = translation._key ?? translation[baseLanguage]
-        if (typeof key !== 'string')
-          throw new Error(
-            'Texts with parameters need a key in group(): t({ key: (p) => ... }, ...)',
-          )
-        return [key, translation]
+      if (isEntry(item)) {
+        const { [baseLanguage]: key, ...rest } = item as unknown as Record<string, string>
+        return [key!, rest]
       }
 
       const keys = Object.keys(item)
@@ -214,55 +403,97 @@ export function createLang<
       return [key, (item as TranslationTree)[key]!]
     })
 
-    const result = Object.fromEntries(entries)
-    if (Object.keys(result).length !== entries.length) {
-      const duplicate = entries.find(([key], i) => entries.findIndex(([k]) => k === key) !== i)
-      throw new Error(`Duplicate key in group(): ${duplicate?.[0]}`)
+    const seen = new Set<string>()
+    for (const [key] of entries) {
+      const stripped = stripParams(key)
+      if (seen.has(stripped)) throw new Error(`Duplicate key in group(): ${stripped}`)
+      seen.add(stripped)
     }
-    return result as GroupType<Items, Languages, BaseLanguage>
+    return Object.fromEntries(entries) as GroupType<Items, BaseLanguage>
+  }
+
+  /** Turns a text with placeholders into a function that fills them in. */
+  function compile(text: string, lang: Languages) {
+    const parts = text.split(PLACEHOLDER).map((part, i) => {
+      if (i % 2 === 0) return part
+
+      const [name, type, ...arg] = part.split(':') as [string, string?, ...string[]]
+      const format = type === undefined ? undefined : params[type]
+      if (type !== undefined && !format)
+        throw new Error(`Unknown parameter type '${type}' in '{{${part}}}'`)
+      const parsedArg: unknown = arg.length > 0 ? JSON.parse(arg.join(':')) : undefined
+
+      return (values: Record<string, unknown>) => {
+        if (!(name in values)) throw new Error(`Missing parameter '${name}' for '${text}'`)
+        return format ? format(lang, values[name], parsedArg) : String(values[name])
+      }
+    })
+    return (values: Record<string, unknown>) =>
+      parts.map((part) => (typeof part === 'string' ? part : part(values))).join('')
+  }
+
+  // Picked subtrees are cached per tree object and language, so repeated calls are cheap and return
+  // the same (frozen) object. That keeps references stable for React and Vue.
+  const pickCache = new WeakMap<object, Map<string, object>>()
+
+  function pick(tree: object, lang: Languages): object {
+    let byLang = pickCache.get(tree)
+    if (!byLang) pickCache.set(tree, (byLang = new Map()))
+
+    const cached = byLang.get(lang)
+    if (cached) return cached
+
+    const picked = Object.freeze(
+      Object.fromEntries(
+        Object.entries(tree).map(([key, value]: [string, unknown]) => {
+          if (typeof value !== 'object' || value === null)
+            throw new Error(`Invalid translation object at key '${key}'`)
+          if (!isEntry(value)) return [stripParams(key), pick(value, lang)]
+
+          const { [MARK]: _, ...texts } = value as unknown as Record<string, string | undefined>
+          const baseText = texts[baseLanguage] ?? key
+          const text = lang === baseLanguage ? baseText : texts[lang]
+          if (typeof text !== 'string')
+            throw new Error(`Missing translation for lang '${lang}' at '${key}'`)
+          if (!hasParams(baseText)) return [stripParams(key), text]
+
+          // The texts of all languages, so they can be read like the hover type shows them
+          const raw = Object.entries({ ...texts, [baseLanguage]: baseText })
+          const fn = Object.assign(
+            compile(text, lang),
+            Object.fromEntries(raw.map(([l, rawText]) => [l, stripParams(rawText!)])),
+          )
+          return [stripParams(key), Object.freeze(fn)]
+        }),
+      ),
+    )
+    byLang.set(lang, picked)
+    return picked
   }
 
   /**
-   * Binds a translation tree to a language. Returns `useLang()`, which picks the texts of that language.
+   * Picks the texts of one language from a translation tree. Returns a function that gives the
+   * whole tree, or the subtree returned by `scope`.
    *
    * @example
-   * const useLang = createUseLang('de', translations)
-   * useLang().common.Save // 'Speichern'
-   * useLang((all) => all.common).Save // 'Speichern'
+   * const lang = pickLang(TRANSLATIONS, 'de')
+   * lang((l) => l.form).Save // 'Speichern'
+   * lang((l) => l.form)['Created on {{createdAt}}']({ createdAt: new Date() })
    */
-  function createUseLang<const T extends TranslationTree>(
-    currentLang: Languages,
+  function pickLang<const T extends TranslationTree>(
     translations: T,
-  ): UseLang<T, Languages> {
+    currentLang: Languages,
+  ): PickedLang<T, Languages, BaseLanguage, Defs> {
     assertLanguage(currentLang)
 
     return ((scope?: (translations: T) => TranslationTree) =>
-      pickLang(scope ? scope(translations) : translations, currentLang)) as UseLang<T, Languages>
+      pick(scope ? scope(translations) : translations, currentLang)) as PickedLang<
+      T,
+      Languages,
+      BaseLanguage,
+      Defs
+    >
   }
 
-  /**
-   * Turns one text into a function that returns it in the current language (from `current`), read
-   * at call time. For code that runs outside of components, e.g. Zod error messages, which pass
-   * the check values (`maximum`, `minimum`, ...) as parameters.
-   *
-   * @example
-   * z.string().max(50, { error: text(validation.tooLong) })
-   */
-  function text<const T extends TranslationObject>(
-    translation: T,
-  ): T extends Record<Languages, string>
-    ? () => Translated<T, Languages>
-    : Translated<T, Languages> {
-    if (!(tSymbol in translation)) throw new Error('text() expects a text created with t()')
-
-    return ((params: unknown) => {
-      if (!current) throw new Error('text() needs `current` in createLang()')
-      const lang = current()
-      assertLanguage(lang)
-      const value = translation[lang]
-      return typeof value === 'function' ? value(params) : value
-    }) as never
-  }
-
-  return { t, group, text, createUseLang, languages, base: baseLanguage }
+  return { t, p, group, pickLang, languages, base: baseLanguage, params }
 }

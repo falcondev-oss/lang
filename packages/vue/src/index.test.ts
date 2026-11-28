@@ -1,11 +1,11 @@
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 import { expect, expectTypeOf, test } from 'vitest'
 import { ref } from 'vue'
 
 import { createUseLang } from './index'
 
-const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-const { t, group } = lang
+const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+const { t, group } = i18n
 
 const translations = {
   common: group(t('Save', { de: 'Speichern' })),
@@ -13,7 +13,7 @@ const translations = {
 
 test('follows the current language', () => {
   const locale = ref<'en' | 'de'>('en')
-  const useLang = createUseLang(lang, locale, translations)
+  const useLang = createUseLang(i18n, locale, translations)
 
   const all = useLang()
   const common = useLang((tree) => tree.common)
@@ -27,16 +27,19 @@ test('follows the current language', () => {
 
 test('accepts a getter', () => {
   const locale = ref<'en' | 'de'>('de')
-  const useLang = createUseLang(lang, () => locale.value, translations)
+  const useLang = createUseLang(i18n, () => locale.value, translations)
   expect(useLang().value.common.Save).toBe('Speichern')
 })
 
 test('types', () => {
-  const useLang = createUseLang(lang, ref<'en' | 'de'>('en'), translations)
+  const useLang = createUseLang(i18n, ref<'en' | 'de'>('en'), translations)
   expectTypeOf(useLang((tree) => tree.common).value.Save).toEqualTypeOf<
     '[en]: Save' | '[de]: Speichern'
   >()
 
+  // @ts-expect-error a single text is not a subtree
+  useLang((tree) => tree.common.Save)
+
   // @ts-expect-error fr is not a configured language
-  createUseLang(lang, ref<'en' | 'fr'>('fr'), translations)
+  createUseLang(i18n, ref<'en' | 'fr'>('fr'), translations)
 })

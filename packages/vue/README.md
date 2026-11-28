@@ -5,7 +5,7 @@ type-safe i18n where the source text is the key. `useLang()` returns a `Computed
 when the language changes.
 
 Read the core README first (`node_modules/@falcondev-oss/lang-core/README.md`). It explains
-`t()`, `group()` and the types. This page only covers the Vue part.
+`t()`, `p()`, `group()` and the types. This page only covers the Vue part.
 
 ## Installation
 
@@ -17,27 +17,27 @@ npm add @falcondev-oss/lang-core @falcondev-oss/lang-vue
 
 ```ts
 // lang/index.ts
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 import { createUseLang } from '@falcondev-oss/lang-vue'
 import { ref } from 'vue'
 
-export const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-export const { t, group } = lang
-export type Language = (typeof lang.languages)[number]
+export const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+export const { t, group } = i18n
+export type Language = (typeof i18n.languages)[number]
 
-export const translations = {
+export const TRANSLATIONS = {
   common: group(t('Save', { de: 'Speichern' })),
 }
 
 export const locale = ref<Language>('en')
-export const useLang = createUseLang(lang, locale, translations)
+export const useLang = createUseLang(i18n, locale, TRANSLATIONS)
 ```
 
 ```vue
 <script setup lang="ts">
 import { locale, useLang } from '~/lang'
 
-const text = useLang((all) => all.common)
+const text = useLang((l) => l.common)
 
 function toggleLanguage() {
   locale.value = locale.value === 'en' ? 'de' : 'en'
@@ -52,9 +52,9 @@ function toggleLanguage() {
 
 ## API
 
-### `createUseLang(lang, currentLang, translations)`
+### `createUseLang(i18n, currentLang, translations)`
 
-- `lang`: the result of `createLang()`.
+- `i18n`: the result of `createI18n()`.
 - `currentLang`: a ref or getter (`MaybeRefOrGetter`) with the current language. Must be typed as
   one of the configured languages. Use any source: a `ref`, a Pinia store getter, `useStorage`, ...
 - `translations`: the translation tree.
@@ -63,7 +63,7 @@ Returns `useLang`:
 
 ```ts
 useLang() // ComputedRef of the whole tree
-useLang((all) => all.common) // ComputedRef of one subtree
+useLang((l) => l.common) // ComputedRef of one subtree
 ```
 
 The scope function runs inside the computed, so it may depend on reactive state. The computed

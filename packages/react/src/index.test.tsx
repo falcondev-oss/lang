@@ -1,17 +1,17 @@
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 import { render, renderHook, screen } from '@testing-library/react'
 import { expect, expectTypeOf, test } from 'vitest'
 
 import { createLangContext } from './index'
 
-const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-const { t, group } = lang
+const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+const { t, group } = i18n
 
 const translations = {
   common: group(t('Save', { de: 'Speichern' })),
 }
 
-const { LangProvider, useLang } = createLangContext(lang, translations)
+const { LangProvider, useLang } = createLangContext(i18n, translations)
 
 function SaveButton() {
   const text = useLang((all) => all.common)
@@ -50,7 +50,7 @@ test('throws outside of LangProvider', () => {
 test('types', () => {
   const useAll = () => useLang()
   expectTypeOf(useAll).returns.toEqualTypeOf<{
-    readonly common: { readonly Save: '[en]: Save' | '[de]: Speichern' }
+    common: { Save: '[en]: Save' | '[de]: Speichern' }
   }>()
 
   // @ts-expect-error fr is not a configured language

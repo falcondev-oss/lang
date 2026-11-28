@@ -6,7 +6,7 @@ type-safe i18n where the source text is the key. The current language lives in a
 `useLang()` reads it.
 
 Read the core README first (`node_modules/@falcondev-oss/lang-core/README.md`). It explains
-`t()`, `group()` and the types. This page only covers the React part.
+`t()`, `p()`, `group()` and the types. This page only covers the React part.
 
 ## Installation
 
@@ -20,18 +20,18 @@ Works the same in React DOM and React Native (it only imports `react`).
 
 ```ts
 // lang/index.ts
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 import { createLangContext } from '@falcondev-oss/lang-react'
 
-export const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-export const { t, group } = lang
-export type Language = (typeof lang.languages)[number]
+export const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+export const { t, group } = i18n
+export type Language = (typeof i18n.languages)[number]
 
-export const translations = {
+export const TRANSLATIONS = {
   common: group(t('Save', { de: 'Speichern' })),
 }
 
-export const { LangProvider, useLang } = createLangContext(lang, translations)
+export const { LangProvider, useLang } = createLangContext(i18n, TRANSLATIONS)
 ```
 
 ```tsx
@@ -51,7 +51,7 @@ export function App() {
 }
 
 function SaveButton() {
-  const text = useLang((all) => all.common)
+  const text = useLang((l) => l.common)
   return <button>{text.Save}</button>
 }
 ```
@@ -60,9 +60,9 @@ In React Native, render `<Text>{text.Save}</Text>` the same way.
 
 ## API
 
-### `createLangContext(lang, translations)`
+### `createLangContext(i18n, translations)`
 
-- `lang`: the result of `createLang()`.
+- `i18n`: the result of `createI18n()`.
 - `translations`: the translation tree.
 
 Returns:
@@ -73,7 +73,7 @@ Returns:
 
   ```ts
   useLang() // whole tree in the current language
-  useLang((all) => all.common) // one subtree
+  useLang((l) => l.common) // one subtree
   ```
 
   Throws `useLang() must be used inside <LangProvider>` outside of a provider. The returned object
