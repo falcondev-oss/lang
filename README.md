@@ -4,33 +4,62 @@
 <a href="https://npmjs.org/package/@falcondev-oss/lang-vue" title="View this project on NPM"><img src="https://img.shields.io/npm/v/@falcondev-oss/lang-vue.svg?label=lang-vue" alt="NPM version" /></a>
 <a href="https://npmjs.org/package/@falcondev-oss/lang-react" title="View this project on NPM"><img src="https://img.shields.io/npm/v/@falcondev-oss/lang-react.svg?label=lang-react" alt="NPM version" /></a>
 
-Type-safe i18n where the source text is the key. Every text is written once, next to its
-translations, and read back fully typed. No codegen, no JSON files, no string paths.
+Type-safe, framework-agnostic i18n where you see what the user sees, right in your code.
+
+No string paths. No compiler. Hover any text to see its translations.
+
+A missing translation is a type error.
 
 ```ts
-import { createLang } from '@falcondev-oss/lang-core'
+// lang/index.ts
+import { createI18n } from '@falcondev-oss/lang-core'
 
-const { t, group, createUseLang } = createLang({ base: 'en', languages: ['en', 'de'] })
+const { t, p, group, pickLang } = createI18n({
+  languages: ['en', 'de'],
+  base: 'en',
+  parameter: (defineParam) => ({
+    date: defineParam<Date, 'short' | 'medium' | 'long'>((currentLang, value, arg) =>
+      new Intl.DateTimeFormat(currentLang, { dateStyle: arg }).format(value),
+    ),
+  }),
+})
 
-const translations = {
-  common: group(t('Save', { de: 'Speichern' }), t('Invalid date', { de: 'Ungültiges Datum' })),
+const TRANSLATIONS = {
+  form: group(
+    t('Save', { de: 'Speichern' }),
+    t('Cancel', { de: 'Abbrechen' }),
+    t('Invalid date', { de: 'Ungültiges Datum' }),
+    t('Discard {{amount}} items', { de: '{{amount}} Elemente verwerfen' }),
+    t(`Created on ${p('createdAt').date('short')}`, {
+      de: `Am ${p('createdAt').date('short')} erstellt`,
+    }),
+    { nested: group(t('Delete', { de: 'Löschen' })) },
+    // ...
+  ),
 }
 
-const useLang = createUseLang('de', translations)
-useLang((all) => all.common)['Invalid date'] // 'Ungültiges Datum'
-```
+// Provider/Plugin
+export const lang = pickLang(TRANSLATIONS, 'de')
 
-A missing translation is a type error, and hovering a text shows all its translations.
+// Component
+import { lang } from './lang'
+const formLang = lang((l) => l.form)
+
+console.log(formLang['Invalid date'])
+// 'Ungültiges Datum'
+console.log(formLang['Created on {{createdAt}}']({ createdAt: new Date() }))
+// Am 22.10.26 erstellt
+```
 
 ## Packages
 
-| Package                                       | For                                       |
-| --------------------------------------------- | ----------------------------------------- |
-| [`@falcondev-oss/lang-core`](packages/core)   | Defining texts; framework-agnostic usage  |
-| [`@falcondev-oss/lang-vue`](packages/vue)     | Vue: `useLang()` returns a `ComputedRef`  |
-| [`@falcondev-oss/lang-react`](packages/react) | React and React Native: provider and hook |
+| Package                                       | For                                             |
+| --------------------------------------------- | ----------------------------------------------- |
+| [`@falcondev-oss/lang-core`](packages/core)   | Defining translations; framework-agnostic usage |
+| [`@falcondev-oss/lang-vue`](packages/vue)     | Vue: `useLang()` returns a `ComputedRef`        |
+| [`@falcondev-oss/lang-react`](packages/react) | React and React Native: provider and hook       |
 
-Start with the [core README](packages/core/README.md). It is the full guide.
+Start with the [core README](packages/core/README.md).
 
 ## Development
 
@@ -44,4 +73,4 @@ pnpm build
 
 ## Credits
 
-The API is based on the design by [Julian Meinking (DrJume)](https://github.com/DrJume).
+The API is based on the design by [DrJume](https://github.com/DrJume).
