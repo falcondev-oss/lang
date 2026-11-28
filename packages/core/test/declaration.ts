@@ -1,5 +1,5 @@
 // Compiled with declaration emit by `tsc --build`: exporting the helpers must work (TS5088 regression).
-import { createI18n } from '../index'
+import { createI18n } from '../src/index'
 
 export const i18n = createI18n({
   languages: ['en', 'de'],
