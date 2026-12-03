@@ -6,3 +6,4 @@ pnpm-lock.yaml
 
 website/.astro/
 website/.wrangler/
+website/prototype/
