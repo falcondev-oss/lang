@@ -128,7 +128,12 @@ type KeyObjectCheck<Base, D extends ParamDefs> = [keyof Base] extends [never]
  * or TypeScript does not infer the object with literal types.
  */
 export type CheckedBase<Base, D extends ParamDefs> =
-  | (Base extends string ? CheckedText<Base, D> : never)
+  // Only typed placeholders like `{{d:date}}` can name an unknown type
+  | (Base extends string
+      ? Base extends `${string}{{${string}:${string}`
+        ? CheckedText<Base, D>
+        : Base
+      : never)
   | (Base & (Base extends string ? never : KeyObjectCheck<Base, D>))
 
 type ParamTypeMessage<Name extends PropertyKey, F> = F extends ''
