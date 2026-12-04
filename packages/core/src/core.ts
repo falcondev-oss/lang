@@ -172,9 +172,9 @@ type LangCheck<S extends string, Text> = Text extends string
       : `${ParamIssues<S, Text>}`
   : string
 
-/** `true` if some text lacks a parameter of the base signature. */
-type MissesParams<BaseSignature, Text> = Text extends string
-  ? [BaseSignature] extends [Signature<Text>]
+/** `true` if some text has other parameters than the base signature. */
+type Mismatch<BaseSignature, Text> = Text extends string
+  ? [Signature<Text>, BaseSignature] extends [BaseSignature, Signature<Text>]
     ? never
     : true
   : true
@@ -183,11 +183,11 @@ type MissesParams<BaseSignature, Text> = Text extends string
 type AllValid<S extends string, Others, Langs extends string> = [
   Exclude<keyof Others, Langs> | Exclude<Langs, keyof Others>,
 ] extends [never]
-  ? [Signature<Others[keyof Others] & string>] extends [Signature<S>]
-    ? [MissesParams<Signature<S>, Others[keyof Others]>] extends [never]
+  ? [Extract<S | Others[keyof Others], `${string}{{${string}`>] extends [never]
+    ? true
+    : [Mismatch<Signature<S>, Others[keyof Others]>] extends [never]
       ? true
       : false
-    : false
   : false
 
 /**
