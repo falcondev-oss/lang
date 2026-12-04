@@ -318,11 +318,14 @@ export type CheckedName<Name extends string> = Name extends `${string}${':' | '{
 /** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
 type SourceText<Base> = Base extends string ? Base : Base[keyof Base] & string
 
-// `const` type parameters infer readonly properties; hovers read better without them
+// `const` type parameters infer readonly properties; hovers read better without them. One mapped
+// type with a conditional is cheaper to resolve than indexing into an intersection.
 type Entry<Text, Others, B extends string> = {
-  -readonly [K in keyof (TranslationEntry & Record<B, Text> & Others)]: (TranslationEntry &
-    Record<B, Text> &
-    Others)[K]
+  -readonly [K in typeof MARK | B | keyof Others]: K extends B
+    ? Text
+    : K extends keyof Others
+      ? Others[K]
+      : 1
 }
 
 /** The result of `t()`: one text, or a `{ key: text }` object for the keyed form. */
