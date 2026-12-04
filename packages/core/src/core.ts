@@ -154,14 +154,13 @@ type ParamIssues<
       ]: `Unknown parameter {{${Name & string}}}: the base text has no such parameter`
     }[Exclude<keyof Own, keyof Base>]
 
-/** Every placeholder of a text as `name:type`, without arguments: a union that is cheap to compare. */
-type Signature<S extends string> = SignatureItem<Placeholders<S>>
-
-type SignatureItem<Inner extends string> = Inner extends `${infer Name}:${infer F}:${string}`
-  ? `${Name}:${F}`
-  : Inner extends `${infer Name}:${infer F}`
-    ? `${Name}:${F}`
-    : `${Inner}:`
+/**
+ * Every placeholder of a text as `name` or `name:type`, without arguments: a union that is cheap
+ * to compare. Parsed in one pass.
+ */
+type Signature<S extends string> = S extends `${string}{{${infer Inner}}}${infer Rest}`
+  ? (Inner extends `${infer Name}:${infer F}:${string}` ? `${Name}:${F}` : Inner) | Signature<Rest>
+  : never
 
 // The messages of `ParamIssues` are only computed when the signatures differ
 type LangCheck<S extends string, Text> = Text extends string
@@ -172,22 +171,29 @@ type LangCheck<S extends string, Text> = Text extends string
       : `${ParamIssues<S, Text>}`
   : string
 
+/** `true` if the signatures differ. Distributes instead of building tuples. */
+type SignatureMismatch<BaseSignature, Sig> =
+  | (Sig extends BaseSignature ? never : true)
+  | (BaseSignature extends Sig ? never : true)
+
 /** `true` if some text has other parameters than the base signature. */
 type Mismatch<BaseSignature, Text> = Text extends string
-  ? [Signature<Text>, BaseSignature] extends [BaseSignature, Signature<Text>]
-    ? never
-    : true
+  ? SignatureMismatch<BaseSignature, Signature<Text>>
   : true
 
+type HasPlaceholder<T> = T extends `${string}{{${string}` ? true : never
+
 /** Checks all languages at once, on the union of their texts. Exact for valid translations. */
-type AllValid<S extends string, Others, Langs extends string> = [
-  Exclude<keyof Others, Langs> | Exclude<Langs, keyof Others>,
-] extends [never]
-  ? [Extract<S | Others[keyof Others], `${string}{{${string}`>] extends [never]
-    ? true
-    : [Mismatch<Signature<S>, Others[keyof Others]>] extends [never]
-      ? true
-      : false
+type AllValid<S extends string, Others, Langs extends string> = keyof Others extends Langs
+  ? [Langs] extends [keyof Others]
+    ? S extends `${string}{{${string}`
+      ? Mismatch<Signature<S>, Others[keyof Others]> extends never
+        ? true
+        : false
+      : HasPlaceholder<Others[keyof Others]> extends never
+        ? true
+        : false
+    : false
   : false
 
 /**
