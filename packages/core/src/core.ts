@@ -83,8 +83,13 @@ type ParamType<Inner extends string> = Inner extends `${string}:${infer F}:${str
     : ''
 
 /** The text with every placeholder reduced to its name: `{{createdAt:date:"short"}}` → `{{createdAt}}`. */
-export type StripParams<S extends string> = S extends `${infer Head}{{${infer Inner}}}${infer Rest}`
-  ? `${Head}{{${ParamName<Inner>}}}${StripParams<Rest>}`
+// Texts without a typed placeholder like `{{d:date}}` are returned as they are, without parsing
+export type StripParams<S extends string> = S extends `${string}{{${string}:${string}`
+  ? StripTyped<S>
+  : S
+
+type StripTyped<S extends string> = S extends `${infer Head}{{${infer Inner}}}${infer Rest}`
+  ? `${Head}{{${ParamName<Inner>}}}${StripTyped<Rest>}`
   : S
 
 type ParamSignature<S extends string> = {
@@ -280,21 +285,19 @@ export type GroupType<Items extends readonly object[], B extends string> = Simpl
     : Item[keyof Item]
 }>
 
-type BaseText<Key extends string, E, B extends string> =
-  E extends Record<B, infer S extends string> ? S : Key
+type BaseText<Key extends string, E, B extends string> = B extends keyof E ? E[B] & string : Key
 
 /** `"[en]: Save" | "[de]: Speichern"`: distributes over the languages. */
 type LangTexts<S extends string, E, L extends string, B extends string> = L extends B
   ? `[${L}]: ${S}`
   : `[${L}]: ${E[L & keyof E] & string}`
 
-type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> = [
-  Placeholders<S>,
-] extends [never]
-  ? LangTexts<S, E, L, B>
-  : ((params: Params<S, D>) => string) & {
-      [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
-    }
+type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> =
+  S extends `${string}{{${string}}}${string}`
+    ? ((params: Params<S, D>) => string) & {
+        [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
+      }
+    : LangTexts<S, E, L, B>
 
 /**
  * Result type of `pickLang()`: every translation becomes a string, or a function for texts with
