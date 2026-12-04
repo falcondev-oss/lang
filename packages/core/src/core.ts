@@ -246,23 +246,27 @@ type KeyIndices<Keys extends readonly unknown[]> = {
 /** Indices of the items whose key is used more than once. */
 type DuplicateIndices<Indices> = { [K in keyof Indices]: Several<Indices[K]> }[keyof Indices]
 
+type GroupErrors<Keys extends readonly unknown[], Duplicates> = {
+  [I in keyof Keys]: Keys[I] extends NestedKeyMessage
+    ? NestedKeyMessage
+    : I extends Duplicates
+      ? `Duplicate key in group(): ${Keys[I] & string}`
+      : unknown
+}
+
 // Maps each `group()` argument to an error string if it is invalid. Intersected with the arguments,
 // so the error shows up at the offending argument. Valid arguments resolve to `unknown`, so the
 // common case costs no tuple comparison.
-export type GroupCheck<
-  Items extends readonly unknown[],
-  B extends string,
-  Keys extends readonly unknown[] = ItemKeys<Items, B>,
-  Duplicates = DuplicateIndices<KeyIndices<Keys>>,
-> = [Duplicates | Extract<Keys[number], NestedKeyMessage>] extends [never]
-  ? unknown
-  : {
-      [I in keyof Keys]: Keys[I] extends NestedKeyMessage
-        ? NestedKeyMessage
-        : I extends Duplicates
-          ? `Duplicate key in group(): ${Keys[I] & string}`
+export type GroupCheck<Items extends readonly unknown[], B extends string> =
+  ItemKeys<Items, B> extends infer Keys extends readonly unknown[]
+    ? DuplicateIndices<KeyIndices<Keys>> extends infer Duplicates
+      ? [Duplicates] extends [never]
+        ? NestedKeyMessage extends Keys[number]
+          ? GroupErrors<Keys, Duplicates>
           : unknown
-    }
+        : GroupErrors<Keys, Duplicates>
+      : never
+    : never
 
 // A text in a group drops its base text: the key already is the base text
 export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
