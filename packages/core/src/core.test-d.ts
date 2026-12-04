@@ -1,4 +1,4 @@
-import type { CheckedBase, CheckedName, CheckedOthers, I18n, PickedLang } from './core'
+import type { CheckedBase, CheckedName, CheckedOthers, GroupCheck, I18n, PickedLang } from './core'
 import { describe, expectTypeOf, test } from 'vitest'
 
 import { createI18n } from './core'
@@ -160,6 +160,16 @@ describe('group()', () => {
   test('rejects strings', () => {
     // @ts-expect-error raw strings are not translations
     group('Save')
+  })
+
+  test('checks large groups', () => {
+    type Texts<N, Acc extends unknown[] = []> = Acc['length'] extends N
+      ? Acc
+      : Texts<N, [...Acc, { $$t: 1; en: `Text ${Acc['length']}`; de: 'Text' }]>
+    expectTypeOf<GroupCheck<Texts<500>, 'en'>>().toEqualTypeOf<unknown>()
+    expectTypeOf<
+      GroupCheck<[...Texts<500>, Texts<1>[0]], 'en'>[0]
+    >().toEqualTypeOf<'Duplicate key in group(): Text 0'>()
   })
 })
 
