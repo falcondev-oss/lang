@@ -37,19 +37,9 @@ describe('t()', () => {
     }>()
   })
 
-  test('keyed form puts the text under its key', () => {
-    expectTypeOf(t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })).toEqualTypeOf<{
-      cancel: {
-        $$t: 1
-        en: 'Cancel'
-        de: 'Abbrechen'
-        fr: 'Annuler'
-      }
-    }>()
-    // @ts-expect-error two keys
-    t({ save: 'Save', other: 'Other' }, { de: 'Speichern', fr: 'Enregistrer' })
-    // @ts-expect-error parameters must match in the keyed form too
-    t({ discard: 'Discard {{n}}' }, { de: 'Verwerfen', fr: '{{n}}' })
+  test('rejects key objects', () => {
+    // @ts-expect-error a custom key is a plain object around t(): { cancel: t('Cancel', …) }
+    t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })
   })
 
   test('rejects functions', () => {
@@ -130,7 +120,7 @@ describe('group()', () => {
   test('keys by base text or nested key', () => {
     const g = group(
       t('Save', { de: 'Speichern', fr: 'Enregistrer' }),
-      t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' }),
+      { cancel: t('Cancel', { de: 'Abbrechen', fr: 'Annuler' }) },
       { other: t('Other', { de: 'Andere', fr: 'Autre' }) },
       { nested: group(t('Delete', { de: 'Löschen', fr: 'Supprimer' })) },
     )
@@ -187,7 +177,7 @@ describe('pickLang()', () => {
       }),
     ),
     page: { title: t('Welcome', { de: 'Willkommen', fr: 'Bienvenue' }) },
-    keyed: group(t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })),
+    keyed: group({ cancel: t('Cancel', { de: 'Abbrechen', fr: 'Annuler' }) }),
   }
   const lang = pickLang(TRANSLATIONS, 'de')
 

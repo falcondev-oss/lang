@@ -102,15 +102,16 @@ t('Save', { de: 'Speichern' })
 - Every text is a string. Functions are not allowed, so the result stays serializable.
 - Texts keep their literal types, so the editor shows every translation on hover.
 
-To use a key that differs from the base text, pass a single-key object:
+To use a key that differs from the base text, put the text in a plain object:
 
 ```ts
-t({ cancel: 'Cancel' }, { de: 'Abbrechen' })
+{
+  cancel: t('Cancel', { de: 'Abbrechen' })
+}
 // { cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
 ```
 
 Use a custom key for long texts, or when the key must stay the same while the English text changes.
-The result is an object with this one key, so `group()` puts the text under `cancel`.
 
 ### Parameters
 
@@ -178,13 +179,13 @@ The key in the translation tree keeps the full placeholder (`'Created on {{creat
 
 ### `group(...items)`: many texts under their own keys
 
-`group()` turns a list of texts into an object. Each text's key is its base text, or its custom
-key. When the key is the base text, the base text is only stored as the key:
+`group()` turns a list of texts into an object. Each text's key is its base text, or the key of a
+single-key object around it. When the key is the base text, the base text is only stored as the key:
 
 ```ts
 const actions = group(
   t('Save', { de: 'Speichern' }), // key 'Save'
-  t({ cancel: 'Cancel' }, { de: 'Abbrechen' }), // key 'cancel'
+  { cancel: t('Cancel', { de: 'Abbrechen' }) }, // key 'cancel'
 )
 // { Save: { $$t: 1, de: 'Speichern' }, cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
 ```
@@ -365,14 +366,13 @@ lang/
 
 ## Errors
 
-| Message                                              | Cause                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------- |
-| `Unsupported language: 'fr'`                         | `pickLang` got a language not in `languages`.                       |
-| `Nested object in group() must have exactly one key` | An object passed to `group()` has zero or several keys.             |
-| `Duplicate key in group(): Save`                     | Two items in one `group()` have the same key.                       |
-| `The key object of t() must have exactly one key`    | `t({ a: '…', b: '…' }, …)`: the custom key object has several keys. |
-| `Parameter names must not contain : { }`             | `p('a:b')`: the name would break the placeholder.                   |
-| `Missing translation for lang 'de' at 'key'`         | A text lacks a language (only possible by bypassing types).         |
-| `Invalid translation object at key 'x'`              | A leaf in the tree is not a `t()` result.                           |
-| `Unknown parameter type 'time' in '{{d:time}}'`      | A placeholder uses a type that `parameter` does not define.         |
-| `Missing parameter 'amount' for '...'`               | A text function was called without one of its parameters.           |
+| Message                                              | Cause                                                       |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| `Unsupported language: 'fr'`                         | `pickLang` got a language not in `languages`.               |
+| `Nested object in group() must have exactly one key` | An object passed to `group()` has zero or several keys.     |
+| `Duplicate key in group(): Save`                     | Two items in one `group()` have the same key.               |
+| `Parameter names must not contain : { }`             | `p('a:b')`: the name would break the placeholder.           |
+| `Missing translation for lang 'de' at 'key'`         | A text lacks a language (only possible by bypassing types). |
+| `Invalid translation object at key 'x'`              | A leaf in the tree is not a `t()` result.                   |
+| `Unknown parameter type 'time' in '{{d:time}}'`      | A placeholder uses a type that `parameter` does not define. |
+| `Missing parameter 'amount' for '...'`               | A text function was called without one of its parameters.   |
