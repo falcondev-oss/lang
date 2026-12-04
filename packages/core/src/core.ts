@@ -166,51 +166,44 @@ type LangCheck<S extends string, Text> = Text extends string
       : `${ParamIssues<S, Text>}`
   : string
 
-/**
- * `true` if some text lacks one of the base placeholders `P`, like `{{d:date:"short"}}`. A base
- * placeholder that contains `{{` is not matched here and takes the slow path.
- */
-type Lacking<P, Texts> = P extends `${string}{{${string}`
-  ? true
-  : Misses<Texts, `${string}{{${P & string}}}${string}`>
-
 /** `true` if some text does not match the pattern. Distributes: faster than relating the union. */
 type Misses<Texts, Pattern> = Texts extends Pattern ? never : true
-
-/**
- * A pattern for texts with more `{{` than the base text has distinct placeholders: `${string}{{`
- * once per distinct placeholder, plus one.
- */
-type MorePlaceholders<
-  S extends string,
-  Seen = never,
-> = S extends `${string}{{${infer Inner}}}${infer Rest}`
-  ? Inner extends Seen
-    ? MorePlaceholders<Rest, Seen>
-    : `${string}{{${MorePlaceholders<Rest, Seen | Inner>}`
-  : `${string}{{${string}`
 
 /** `true` if some text matches the pattern. Distributes over the texts. */
 type Matches<Texts, Pattern> = Texts extends Pattern ? true : never
 
 /**
- * Checks all languages at once, on the union of their texts, without parsing them. Each text must
- * contain every placeholder of the base text and no other `{{`, so its placeholders are exactly the
- * ones of the base text. `{{{` is excluded: there a placeholder can start one brace earlier.
- * Translations that fail this (also valid ones, like placeholders with other arguments) take the
- * slow path, which compares parameter signatures per language.
+ * `never` if every text contains each placeholder of the base text `S` and has no other `{`. Then
+ * the placeholders of each text are exactly the ones of the base text. Walks the base text once:
+ * checks each distinct placeholder, and builds a pattern for texts with more `{` than these
+ * placeholders have (two per placeholder). `true` if a check fails, or if a base placeholder
+ * contains `{`.
+ */
+type PlaceholderMismatch<
+  S extends string,
+  Texts,
+  Seen = never,
+  More extends string = '',
+> = S extends `${string}{{${infer Inner}}}${infer Rest}`
+  ? Inner extends Seen
+    ? PlaceholderMismatch<Rest, Texts, Seen, More>
+    : Inner extends `${string}{${string}`
+      ? true
+      : Misses<Texts, `${string}{{${Inner}}}${string}`> extends never
+        ? PlaceholderMismatch<Rest, Texts, Seen | Inner, `${More}${string}{${string}{`>
+        : true
+  : Matches<Texts, `${More}${string}{${string}`>
+
+/**
+ * Checks all languages at once, on the union of their texts, without parsing them. Translations that
+ * fail this (also valid ones, like placeholders with other arguments) take the slow path, which
+ * compares parameter signatures per language.
  */
 type AllValid<S extends string, Others, Langs extends string> = keyof Others extends Langs
   ? [Langs] extends [keyof Others]
-    ? S extends `${string}{{${string}`
-      ? Lacking<Placeholders<S>, Others[keyof Others]> extends never
-        ? Matches<Others[keyof Others], MorePlaceholders<S> | `${string}{{{${string}`> extends never
-          ? true
-          : false
-        : false
-      : Matches<Others[keyof Others], `${string}{{${string}`> extends never
-        ? true
-        : false
+    ? PlaceholderMismatch<S, Others[keyof Others]> extends never
+      ? true
+      : false
     : false
   : false
 

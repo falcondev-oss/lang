@@ -95,6 +95,7 @@ describe('parameters', () => {
 
   test('placeholders that only look like the base placeholders are an error', () => {
     t('{{a}} or {{a}}', { de: '{{a}}', fr: '{{a}} ou {{a}}' })
+    t('{{a}} {b}', { de: '{b} {{a}}', fr: '{{a}}' })
     // @ts-expect-error parses as {{{a}}
     t('{{a}}', { de: '{{{a}}', fr: '{{a}}' })
     // @ts-expect-error unknown parameter next to a repeated one
