@@ -172,9 +172,10 @@ type LangCheck<S extends string, Text> = Text extends string
  */
 type Lacking<P, Texts> = P extends `${string}{{${string}`
   ? true
-  : [Texts] extends [`${string}{{${P & string}}}${string}`]
-    ? never
-    : true
+  : Misses<Texts, `${string}{{${P & string}}}${string}`>
+
+/** `true` if some text does not match the pattern. Distributes: faster than relating the union. */
+type Misses<Texts, Pattern> = Texts extends Pattern ? never : true
 
 /**
  * A pattern for texts with more `{{` than the base text has distinct placeholders: `${string}{{`
