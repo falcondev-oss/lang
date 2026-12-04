@@ -170,9 +170,12 @@ type LangCheck<S extends string, Text> = Text extends string
 type SignatureMismatch<BaseSignature, Sig> =
   (Sig extends BaseSignature ? never : true) | (BaseSignature extends Sig ? never : true)
 
-/** `true` if some text has other parameters than the base signature. */
-type Mismatch<BaseSignature, Text> = Text extends string
-  ? SignatureMismatch<BaseSignature, Signature<Text>>
+/**
+ * `true` if some text has other placeholders than the base text. Compares the raw placeholders, with
+ * arguments: texts that only differ in arguments take the slow path, which compares signatures.
+ */
+type Mismatch<BasePlaceholders, Text> = Text extends string
+  ? SignatureMismatch<BasePlaceholders, Placeholders<Text>>
   : true
 
 type HasPlaceholder<T> = T extends `${string}{{${string}` ? true : never
@@ -181,7 +184,7 @@ type HasPlaceholder<T> = T extends `${string}{{${string}` ? true : never
 type AllValid<S extends string, Others, Langs extends string> = keyof Others extends Langs
   ? [Langs] extends [keyof Others]
     ? S extends `${string}{{${string}`
-      ? Mismatch<Signature<S>, Others[keyof Others]> extends never
+      ? Mismatch<Placeholders<S>, Others[keyof Others]> extends never
         ? true
         : false
       : HasPlaceholder<Others[keyof Others]> extends never
