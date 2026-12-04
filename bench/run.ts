@@ -3,9 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 
-const { values, positionals } = parseArgs({
+const { values } = parseArgs({
   options: { runs: { type: 'string', default: '5' } },
-  allowPositionals: true,
   strict: false,
 })
 const root = join(import.meta.dirname, '..')
@@ -22,7 +21,6 @@ execFileSync(
     stdio: 'inherit',
   },
 )
-void positionals
 
 const METRICS = ['Types', 'Instantiations', 'Memory used', 'Check time', 'Total time'] as const
 const runs: Record<string, number>[] = []

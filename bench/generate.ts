@@ -8,8 +8,7 @@ const { values } = parseArgs({
     strings: { type: 'string', default: '20000' },
     langs: { type: 'string', default: '10' },
     files: { type: 'string', default: '100' },
-    group: { type: 'string', default: '50' },
-    out: { type: 'string', default: join(import.meta.dirname, '.generated') },
+    group: { type: 'string', default: '40' },
   },
 })
 const STRINGS = Number(values.strings)
@@ -32,7 +31,7 @@ const LANGS = [
   'tr',
   'ja',
 ].slice(0, Number(values.langs))
-const OUT = values.out
+const OUT = join(import.meta.dirname, '.generated')
 const PER_FILE = Math.ceil(STRINGS / FILES)
 const GROUP_SIZE = Number(values.group)
 
