@@ -183,8 +183,7 @@ type LangCheck<S extends string, Text> = Text extends string
 
 /** `true` if the signatures differ. Distributes instead of building tuples. */
 type SignatureMismatch<BaseSignature, Sig> =
-  | (Sig extends BaseSignature ? never : true)
-  | (BaseSignature extends Sig ? never : true)
+  (Sig extends BaseSignature ? never : true) | (BaseSignature extends Sig ? never : true)
 
 /** `true` if some text has other parameters than the base signature. */
 type Mismatch<BaseSignature, Text> = Text extends string
@@ -292,12 +291,17 @@ type LangTexts<S extends string, E, L extends string, B extends string> = L exte
   ? `[${L}]: ${S}`
   : `[${L}]: ${E[L & keyof E] & string}`
 
-type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> =
-  S extends `${string}{{${string}}}${string}`
-    ? ((params: Params<S, D>) => string) & {
-        [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
-      }
-    : LangTexts<S, E, L, B>
+type TranslatedText<
+  S extends string,
+  E,
+  L extends string,
+  B extends L,
+  D extends ParamDefs,
+> = S extends `${string}{{${string}}}${string}`
+  ? ((params: Params<S, D>) => string) & {
+      [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
+    }
+  : LangTexts<S, E, L, B>
 
 /**
  * Result type of `pickLang()`: every translation becomes a string, or a function for texts with
