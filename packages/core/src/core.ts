@@ -226,7 +226,9 @@ type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) :
 
 /** The key of each item, as a tuple of strings. */
 type ItemKeys<Items extends readonly unknown[], B extends string> = {
-  [I in keyof Items]: ValidKey<ItemKey<Items[I], B>>
+  [I in keyof Items]: Items[I] extends TranslationEntry
+    ? StripParams<Items[I][B & keyof Items[I]] & string>
+    : ValidKey<keyof Items[I] & string>
 }
 
 // Key → index of every item with that key. Items with the same key merge into a union of indices.
