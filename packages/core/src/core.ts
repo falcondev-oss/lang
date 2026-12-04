@@ -154,28 +154,57 @@ type ParamIssues<
       ]: `Unknown parameter {{${Name & string}}}: the base text has no such parameter`
     }[Exclude<keyof Own, keyof Base>]
 
-type HasPlaceholder<S extends string> = S extends `${string}{{${string}}}${string}` ? true : false
+/** Every placeholder of a text as `name:type`, without arguments: a union that is cheap to compare. */
+type Signature<S extends string> = SignatureItem<Placeholders<S>>
 
-// Texts without placeholders skip the parameter comparison: most texts have none
+type SignatureItem<Inner extends string> = Inner extends `${infer Name}:${infer F}:${string}`
+  ? `${Name}:${F}`
+  : Inner extends `${infer Name}:${infer F}`
+    ? `${Name}:${F}`
+    : `${Inner}:`
+
+// The messages of `ParamIssues` are only computed when the signatures differ
 type LangCheck<S extends string, Text> = Text extends string
-  ? [HasPlaceholder<S> | HasPlaceholder<Text>] extends [false]
+  ? [Signature<S>, Signature<Text>] extends [Signature<Text>, Signature<S>]
     ? string
     : [ParamIssues<S, Text>] extends [never]
       ? string
       : `${ParamIssues<S, Text>}`
   : string
 
+/** `true` if some text lacks a parameter of the base signature. */
+type MissesParams<BaseSignature, Text> = Text extends string
+  ? [BaseSignature] extends [Signature<Text>]
+    ? never
+    : true
+  : true
+
+/** Checks all languages at once, on the union of their texts. Exact for valid translations. */
+type AllValid<S extends string, Others, Langs extends string> = [
+  Exclude<keyof Others, Langs> | Exclude<Langs, keyof Others>,
+] extends [never]
+  ? [Signature<Others[keyof Others] & string>] extends [Signature<S>]
+    ? [MissesParams<Signature<S>, Others[keyof Others]>] extends [never]
+      ? true
+      : false
+    : false
+  : false
+
 /**
  * Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages.
- * A key that is not one of `Langs` resolves to `never`.
+ * A key that is not one of `Langs` resolves to `never`. Valid translations take a fast path that
+ * skips the check per language.
  */
-export type CheckedOthers<S extends string, Others, Langs extends string> = {
-  [Lang in Langs | keyof Others]: Lang extends Langs
-    ? Lang extends keyof Others
-      ? LangCheck<S, Others[Lang]>
-      : string
-    : never
-}
+export type CheckedOthers<S extends string, Others, Langs extends string> =
+  AllValid<S, Others, Langs> extends true
+    ? Record<Langs, string>
+    : {
+        [Lang in Langs | keyof Others]: Lang extends Langs
+          ? Lang extends keyof Others
+            ? LangCheck<S, Others[Lang]>
+            : string
+          : never
+      }
 
 type ItemKey<Item, B extends string> = Item extends TranslationEntry
   ? Item extends Record<B, infer Key extends string>
