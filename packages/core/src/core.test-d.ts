@@ -93,6 +93,16 @@ describe('parameters', () => {
     t('Save', { de: '{{x}}', fr: 'Enregistrer' })
   })
 
+  test('placeholders that only look like the base placeholders are an error', () => {
+    t('{{a}} or {{a}}', { de: '{{a}}', fr: '{{a}} ou {{a}}' })
+    // @ts-expect-error parses as {{{a}}
+    t('{{a}}', { de: '{{{a}}', fr: '{{a}}' })
+    // @ts-expect-error unknown parameter next to a repeated one
+    t('{{a}} or {{a}}', { de: '{{a}} {{b}}', fr: '{{a}}' })
+    // @ts-expect-error parameter {{b}} missing
+    t('{{a{{b}} {{b}}', { de: '{{a{{b}}', fr: '{{a{{b}}' })
+  })
+
   test('mistakes resolve to readable messages instead of never', () => {
     type Defs = typeof i18n.params
     expectTypeOf<CheckedOthers<'Discard {{amount}}', { de: '{{amout}}' }, 'de'>>().toEqualTypeOf<{
