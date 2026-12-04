@@ -40,6 +40,7 @@
     "oxlint-tsgolint": "^7.0.2005",
     "prettier": "^3.9.10",
     "tsdown": "^0.23.5",
+    "tsrs": "7.1.0-beta.tsrs9",
     "typescript": "^7.0.2"
   },
   "changelogithub": {

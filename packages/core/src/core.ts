@@ -232,7 +232,8 @@ export interface PickedLang<T, L extends string, B extends L, D extends ParamDef
   /** All translations in the picked language. */
   (): Translated<T, L, B, D>
   /** The subtree returned by `scope`, in the picked language. */
-  <Scoped extends Subtree>(scope: (translations: T) => Scoped): Translated<Scoped, L, B, D>
+  // NoInfer: else every call walks the whole tree to infer from the parameter type
+  <Scoped extends Subtree>(scope: (translations: NoInfer<T>) => Scoped): Translated<Scoped, L, B, D>
 }
 
 /** The part of a `createI18n()` instance that framework adapters need. */

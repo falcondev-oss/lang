@@ -18,7 +18,8 @@ export interface UseLang<
   (): ComputedRef<Translated<T, L, B, D>>
   /** The subtree returned by `scope`, in the current language. Updates when the language changes. */
   <Scoped extends Subtree>(
-    scope: (translations: T) => Scoped,
+    // NoInfer: else every call walks the whole tree to infer from the parameter type
+    scope: (translations: NoInfer<T>) => Scoped,
   ): ComputedRef<Translated<Scoped, L, B, D>>
 }
 
