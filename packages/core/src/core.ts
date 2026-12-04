@@ -1,4 +1,4 @@
-import type { Exact, IsUnion, Simplify } from 'type-fest'
+import type { IsUnion, Simplify } from 'type-fest'
 
 /** Marks an object as one translation. A plain value, so translation files stay serializable. */
 const MARK = '$$t'
@@ -154,15 +154,27 @@ type ParamIssues<
       ]: `Unknown parameter {{${Name & string}}}: the base text has no such parameter`
     }[Exclude<keyof Own, keyof Base>]
 
-/** Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages. */
+type HasPlaceholder<S extends string> = S extends `${string}{{${string}}}${string}` ? true : false
+
+// Texts without placeholders skip the parameter comparison: most texts have none
+type LangCheck<S extends string, Text> = Text extends string
+  ? [HasPlaceholder<S> | HasPlaceholder<Text>] extends [false]
+    ? string
+    : [ParamIssues<S, Text>] extends [never]
+      ? string
+      : `${ParamIssues<S, Text>}`
+  : string
+
+/**
+ * Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages.
+ * A key that is not one of `Langs` resolves to `never`.
+ */
 export type CheckedOthers<S extends string, Others, Langs extends string> = {
-  [Lang in Langs]: Lang extends keyof Others
-    ? Others[Lang] extends string
-      ? [ParamIssues<S, Others[Lang]>] extends [never]
-        ? string
-        : `${ParamIssues<S, Others[Lang]>}`
+  [Lang in Langs | keyof Others]: Lang extends Langs
+    ? Lang extends keyof Others
+      ? LangCheck<S, Others[Lang]>
       : string
-    : string
+    : never
 }
 
 type ItemKey<Item, B extends string> = Item extends TranslationEntry
@@ -171,26 +183,47 @@ type ItemKey<Item, B extends string> = Item extends TranslationEntry
     : never
   : keyof Item & string
 
-type DuplicateKeys<
-  Items extends readonly unknown[],
-  B extends string,
-  Seen = never,
-> = Items extends readonly [infer Head, ...infer Rest]
-  ? | (StripParams<ItemKey<Head, B>> & Seen)
-    | DuplicateKeys<Rest, B, Seen | StripParams<ItemKey<Head, B>>>
-  : never
+/** The key of each item, as a tuple of strings. */
+type ItemKeys<Items extends readonly unknown[], B extends string> = {
+  [I in keyof Items]: StripParams<ItemKey<Items[I], B>>
+}
+
+// Key → index of every item with that key. Items with the same key merge into a union of indices.
+// Built from plain key strings: an `as` clause over the items themselves makes each lookup O(n).
+type KeyIndices<Keys extends readonly unknown[]> = {
+  [I in keyof Keys & `${number}` as Keys[I] & string]: I
+}
+
+/** Indices of the items whose key is used more than once. */
+type DuplicateIndices<Indices> = { [K in keyof Indices]: Several<Indices[K]> }[keyof Indices]
+
+/** `T` if it is a union of several members, else `never`. */
+type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) : never
+
+type NestedKeyMessage = 'Nested object in group() must have exactly one key'
+
+type ItemIssue<Key extends string, I, Duplicates> = [Key] extends [never]
+  ? NestedKeyMessage
+  : IsUnion<Key> extends true
+    ? NestedKeyMessage
+    : I extends Duplicates
+      ? `Duplicate key in group(): ${StripParams<Key>}`
+      : never
+
+type GroupIssues<Items extends readonly unknown[], B extends string, Duplicates> = {
+  [I in keyof Items]: ItemIssue<ItemKey<Items[I], B>, I, Duplicates>
+}
 
 // Maps each `group()` argument to an error string if it is invalid. Intersected with the arguments,
-// so the error shows up at the offending argument.
-export type GroupCheck<Items extends readonly unknown[], B extends string> = {
-  [I in keyof Items]: [ItemKey<Items[I], B>] extends [never]
-    ? 'Nested object in group() must have exactly one key'
-    : IsUnion<ItemKey<Items[I], B>> extends true
-      ? 'Nested object in group() must have exactly one key'
-      : StripParams<ItemKey<Items[I], B>> extends DuplicateKeys<Items, B>
-        ? `Duplicate key in group(): ${StripParams<ItemKey<Items[I], B>>}`
-        : unknown
-}
+// so the error shows up at the offending argument. Valid arguments resolve to `unknown`, so the
+// common case costs no tuple comparison.
+export type GroupCheck<
+  Items extends readonly unknown[],
+  B extends string,
+  Issues extends readonly unknown[] = GroupIssues<Items, B, DuplicateIndices<KeyIndices<ItemKeys<Items, B>>>>,
+> = [Issues[number]] extends [never]
+  ? unknown
+  : { [I in keyof Issues]: [Issues[I]] extends [never] ? unknown : Issues[I] }
 
 // A text in a group drops its base text: the key already is the base text
 export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
@@ -357,10 +390,7 @@ export function createI18n<
    */
   function t<
     const Base extends string | Record<string, string>,
-    const Others extends Exact<
-      CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
-      Others
-    >,
+    const Others extends CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
   >(base: CheckedBase<Base, Defs>, translations: Others) {
     if (typeof base === 'string')
       return { [MARK]: 1, [baseLanguage]: base, ...(translations as object) } as never
