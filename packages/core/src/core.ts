@@ -261,7 +261,7 @@ export type GroupCheck<
 // A text in a group drops its base text: the key already is the base text
 export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
   [Item in Items[number] as ItemKey<Item, B>]: Item extends TranslationEntry
-    ? Simplify<Omit<Item, B>>
+    ? { [K in Exclude<keyof Item, B>]: Item[K] }
     : Item[keyof Item]
 }>
 
