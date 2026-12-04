@@ -69,6 +69,7 @@ pnpm test        # Vitest, including type tests (*.test-d.ts)
 pnpm type-check  # tsc --build over all packages and tests
 pnpm lint
 pnpm build
+pnpm bench       # type-check speed on 20,000 texts, see bench/README.md
 ```
 
 ## Credits

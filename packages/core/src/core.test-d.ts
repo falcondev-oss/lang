@@ -1,4 +1,4 @@
-import type { CheckedBase, CheckedName, CheckedOthers, I18n, PickedLang } from './core'
+import type { CheckedBase, CheckedName, CheckedOthers, GroupCheck, I18n, PickedLang } from './core'
 import { describe, expectTypeOf, test } from 'vitest'
 
 import { createI18n } from './core'
@@ -37,19 +37,9 @@ describe('t()', () => {
     }>()
   })
 
-  test('keyed form puts the text under its key', () => {
-    expectTypeOf(t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })).toEqualTypeOf<{
-      cancel: {
-        $$t: 1
-        en: 'Cancel'
-        de: 'Abbrechen'
-        fr: 'Annuler'
-      }
-    }>()
-    // @ts-expect-error two keys
-    t({ save: 'Save', other: 'Other' }, { de: 'Speichern', fr: 'Enregistrer' })
-    // @ts-expect-error parameters must match in the keyed form too
-    t({ discard: 'Discard {{n}}' }, { de: 'Verwerfen', fr: '{{n}}' })
+  test('rejects key objects', () => {
+    // @ts-expect-error a custom key is a plain object around t(): { cancel: t('Cancel', …) }
+    t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })
   })
 
   test('rejects functions', () => {
@@ -103,6 +93,17 @@ describe('parameters', () => {
     t('Save', { de: '{{x}}', fr: 'Enregistrer' })
   })
 
+  test('placeholders that only look like the base placeholders are an error', () => {
+    t('{{a}} or {{a}}', { de: '{{a}}', fr: '{{a}} ou {{a}}' })
+    t('{{a}} {b}', { de: '{b} {{a}}', fr: '{{a}}' })
+    // @ts-expect-error parses as {{{a}}
+    t('{{a}}', { de: '{{{a}}', fr: '{{a}}' })
+    // @ts-expect-error unknown parameter next to a repeated one
+    t('{{a}} or {{a}}', { de: '{{a}} {{b}}', fr: '{{a}}' })
+    // @ts-expect-error parameter {{b}} missing
+    t('{{a{{b}} {{b}}', { de: '{{a{{b}}', fr: '{{a{{b}}' })
+  })
+
   test('mistakes resolve to readable messages instead of never', () => {
     type Defs = typeof i18n.params
     expectTypeOf<CheckedOthers<'Discard {{amount}}', { de: '{{amout}}' }, 'de'>>().toEqualTypeOf<{
@@ -120,6 +121,15 @@ describe('parameters', () => {
     expectTypeOf<CheckedName<'a:b'>>().toEqualTypeOf<'Parameter names must not contain : { }'>()
   })
 
+  test('wide and union texts are checked per language', () => {
+    const wide: string = 'Hallo'
+    const either = Math.random() > 0.5 ? 'Hallo {{a}} {{b}}' : 'Hallo {{a}}'
+    // @ts-expect-error fr has a parameter, although de is a plain string
+    t('Hi', { de: wide, fr: '{{x}}' })
+    // @ts-expect-error one member of the union has an unknown parameter
+    t('Hi {{a}}', { de: either, fr: 'Salut {{a}}' })
+  })
+
   test('unknown parameter types are an error', () => {
     // @ts-expect-error time is not defined
     t('At {{d:time}}', { de: 'Um {{d:time}}', fr: 'À {{d:time}}' })
@@ -130,7 +140,7 @@ describe('group()', () => {
   test('keys by base text or nested key', () => {
     const g = group(
       t('Save', { de: 'Speichern', fr: 'Enregistrer' }),
-      t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' }),
+      { cancel: t('Cancel', { de: 'Abbrechen', fr: 'Annuler' }) },
       { other: t('Other', { de: 'Andere', fr: 'Autre' }) },
       { nested: group(t('Delete', { de: 'Löschen', fr: 'Supprimer' })) },
     )
@@ -157,9 +167,25 @@ describe('group()', () => {
     group(save, { Save: {} })
   })
 
+  test('rejects a text whose base text is a union', () => {
+    const base = Math.random() > 0.5 ? 'A' : 'B'
+    // @ts-expect-error the key would be one of two texts
+    group(t(base, { de: 'a', fr: 'a' }))
+  })
+
   test('rejects strings', () => {
     // @ts-expect-error raw strings are not translations
     group('Save')
+  })
+
+  test('checks large groups', () => {
+    type Texts<N, Acc extends unknown[] = []> = Acc['length'] extends N
+      ? Acc
+      : Texts<N, [...Acc, { $$t: 1; en: `Text ${Acc['length']}`; de: 'Text' }]>
+    expectTypeOf<GroupCheck<Texts<500>, 'en'>>().toEqualTypeOf<unknown>()
+    expectTypeOf<
+      GroupCheck<[...Texts<500>, Texts<1>[0]], 'en'>[0]
+    >().toEqualTypeOf<'Duplicate key in group(): Text 0'>()
   })
 })
 
@@ -177,7 +203,7 @@ describe('pickLang()', () => {
       }),
     ),
     page: { title: t('Welcome', { de: 'Willkommen', fr: 'Bienvenue' }) },
-    keyed: group(t({ cancel: 'Cancel' }, { de: 'Abbrechen', fr: 'Annuler' })),
+    keyed: group({ cancel: t('Cancel', { de: 'Abbrechen', fr: 'Annuler' }) }),
   }
   const lang = pickLang(TRANSLATIONS, 'de')
 

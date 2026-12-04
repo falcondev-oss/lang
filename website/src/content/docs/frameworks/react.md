@@ -12,18 +12,18 @@ Works the same in React DOM and React Native. The adapter only imports `react`.
 ## Usage
 
 ```ts title="lang/index.ts"
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 import { createLangContext } from '@falcondev-oss/lang-react'
 
-export const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-export const { t, group } = lang
-export type Language = (typeof lang.languages)[number]
+export const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+export const { t, group } = i18n
+export type Language = (typeof i18n.languages)[number]
 
-export const translations = {
+export const TRANSLATIONS = {
   common: group(t('Save', { de: 'Speichern' })),
 }
 
-export const { LangProvider, useLang } = createLangContext(lang, translations)
+export const { LangProvider, useLang } = createLangContext(i18n, TRANSLATIONS)
 ```
 
 ```tsx title="App.tsx"
@@ -42,17 +42,17 @@ export function App() {
 }
 
 function SaveButton() {
-  const text = useLang((all) => all.common)
+  const text = useLang((l) => l.common)
   return <button>{text.Save}</button>
 }
 ```
 
 In React Native, render `<Text>{text.Save}</Text>` the same way.
 
-## `createLangContext(lang, translations)`
+## `createLangContext(i18n, translations)`
 
-- `lang`: the result of `createLang()`.
-- `translations`: the translation tree.
+- `i18n`: the result of `createI18n()`.
+- `translations`: the translation tree, or any subtree of it.
 
 Returns:
 
@@ -61,7 +61,7 @@ Returns:
 
 ```ts
 useLang() // whole tree in the current language
-useLang((all) => all.common) // one subtree
+useLang((l) => l.common) // one subtree
 ```
 
 `useLang()` throws `useLang() must be used inside <LangProvider>` outside of a provider. The returned object is cached per subtree and language, so it keeps its identity between renders and is safe in dependency arrays.
