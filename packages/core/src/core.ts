@@ -113,10 +113,6 @@ type UnknownParamTypes<S extends string, D extends ParamDefs> = Exclude<
   keyof D | ''
 >
 
-type CheckedText<S extends string, D extends ParamDefs> = [UnknownParamTypes<S, D>] extends [never]
-  ? S
-  : `Unknown parameter type '${UnknownParamTypes<S, D>}'. Define it in createI18n({ parameter })`
-
 /**
  * Type of the base text of `t()`: the text itself, or an error message if it is invalid. Only typed
  * placeholders like `{{d:date}}` can name an unknown type, so other texts skip the check.
@@ -124,7 +120,11 @@ type CheckedText<S extends string, D extends ParamDefs> = [UnknownParamTypes<S, 
 export type CheckedBase<
   Base extends string,
   D extends ParamDefs,
-> = Base extends `${string}{{${string}:${string}` ? CheckedText<Base, D> : Base
+> = Base extends `${string}{{${string}:${string}`
+  ? [UnknownParamTypes<Base, D>] extends [never]
+    ? Base
+    : `Unknown parameter type '${UnknownParamTypes<Base, D>}'. Define it in createI18n({ parameter })`
+  : Base
 
 type ParamTypeMessage<Name extends PropertyKey, F> = F extends ''
   ? `Parameter {{${Name & string}}} must have no type, like in the base text`
@@ -157,14 +157,17 @@ type Signature<S extends string> = S extends `${string}{{${infer Inner}}}${infer
   ? (Inner extends `${infer Name}:${infer F}:${string}` ? `${Name}:${F}` : Inner) | Signature<Rest>
   : never
 
-// The messages of `ParamIssues` are only computed when the signatures differ
-type LangCheck<S extends string, Text> = Text extends string
+// The messages of `ParamIssues` are only computed when the signatures differ. Distributes over a
+// union text, so every member is checked; a non-string text fails against `string` instead.
+type LangIssues<S extends string, Text> = Text extends string
   ? [Signature<S>, Signature<Text>] extends [Signature<Text>, Signature<S>]
-    ? string
-    : [ParamIssues<S, Text>] extends [never]
-      ? string
-      : `${ParamIssues<S, Text>}`
-  : string
+    ? never
+    : `${ParamIssues<S, Text>}`
+  : never
+
+type LangCheck<S extends string, Text> = [LangIssues<S, Text>] extends [never]
+  ? string
+  : LangIssues<S, Text>
 
 /** `true` if some text does not match the pattern. Distributes: faster than relating the union. */
 type Misses<Texts, Pattern> = Texts extends Pattern ? never : true
@@ -197,13 +200,16 @@ type PlaceholderMismatch<
 /**
  * Checks all languages at once, on the union of their texts, without parsing them. Translations that
  * fail this (also valid ones, like placeholders with other arguments) take the slow path, which
- * compares parameter signatures per language.
+ * compares parameter signatures per language. A text typed `string` would absorb the other texts
+ * into the union, so it takes the slow path too.
  */
 type AllValid<S extends string, Others, Langs extends string> = keyof Others extends Langs
   ? [Langs] extends [keyof Others]
-    ? PlaceholderMismatch<S, Others[keyof Others]> extends never
-      ? true
-      : false
+    ? string extends Others[keyof Others]
+      ? false
+      : PlaceholderMismatch<S, Others[keyof Others]> extends never
+        ? true
+        : false
     : false
   : false
 
@@ -244,7 +250,7 @@ type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) :
 /** The key of each item, as a tuple of strings. */
 type ItemKeys<Items extends readonly unknown[], B extends string> = {
   [I in keyof Items]: Items[I] extends TranslationEntry
-    ? StripParams<Items[I][B & keyof Items[I]] & string>
+    ? ValidKey<Items[I][B & keyof Items[I]] & string>
     : ValidKey<keyof Items[I] & string>
 }
 

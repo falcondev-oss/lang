@@ -121,6 +121,15 @@ describe('parameters', () => {
     expectTypeOf<CheckedName<'a:b'>>().toEqualTypeOf<'Parameter names must not contain : { }'>()
   })
 
+  test('wide and union texts are checked per language', () => {
+    const wide: string = 'Hallo'
+    const either = Math.random() > 0.5 ? 'Hallo {{a}} {{b}}' : 'Hallo {{a}}'
+    // @ts-expect-error fr has a parameter, although de is a plain string
+    t('Hi', { de: wide, fr: '{{x}}' })
+    // @ts-expect-error one member of the union has an unknown parameter
+    t('Hi {{a}}', { de: either, fr: 'Salut {{a}}' })
+  })
+
   test('unknown parameter types are an error', () => {
     // @ts-expect-error time is not defined
     t('At {{d:time}}', { de: 'Um {{d:time}}', fr: 'À {{d:time}}' })
@@ -156,6 +165,12 @@ describe('group()', () => {
     group(save, save)
     // @ts-expect-error nested key collides with text
     group(save, { Save: {} })
+  })
+
+  test('rejects a text whose base text is a union', () => {
+    const base = Math.random() > 0.5 ? 'A' : 'B'
+    // @ts-expect-error the key would be one of two texts
+    group(t(base, { de: 'a', fr: 'a' }))
   })
 
   test('rejects strings', () => {
