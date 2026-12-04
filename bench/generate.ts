@@ -14,20 +14,37 @@ const { values } = parseArgs({
 })
 const STRINGS = Number(values.strings)
 const FILES = Number(values.files)
-const LANGS = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'pt', 'sv', 'da', 'fi', 'cs', 'hu', 'ro', 'tr', 'ja'].slice(
-  0,
-  Number(values.langs),
-)
+const LANGS = [
+  'en',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'nl',
+  'pl',
+  'pt',
+  'sv',
+  'da',
+  'fi',
+  'cs',
+  'hu',
+  'ro',
+  'tr',
+  'ja',
+].slice(0, Number(values.langs))
 const OUT = values.out
 const PER_FILE = Math.ceil(STRINGS / FILES)
 const GROUP_SIZE = Number(values.group)
 
 // Deterministic, so every run checks the same code
 let seed = 42
-const rand = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648)
+const rand = () => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648
 const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]!
 
-const WORDS = 'account save cancel delete invoice order customer report export import user settings profile password email address payment shipping item cart price discount total review message notification team project task deadline file folder upload download share comment reply'.split(' ')
+const WORDS =
+  'account save cancel delete invoice order customer report export import user settings profile password email address payment shipping item cart price discount total review message notification team project task deadline file folder upload download share comment reply'.split(
+    ' ',
+  )
 const PARAMS = ['count', 'name', 'amount', 'user', 'total', 'index']
 
 function sentence(i: number, lang: string) {
