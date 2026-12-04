@@ -268,10 +268,15 @@ export type GroupType<Items extends readonly object[], B extends string> = Simpl
 type BaseText<Key extends string, E, B extends string> =
   E extends Record<B, infer S extends string> ? S : Key
 
+/** `"[en]: Save" | "[de]: Speichern"`: distributes over the languages. */
+type LangTexts<S extends string, E, L extends string, B extends string> = L extends B
+  ? `[${L}]: ${S}`
+  : `[${L}]: ${E[L & keyof E] & string}`
+
 type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> = [
   Placeholders<S>,
 ] extends [never]
-  ? { [Lang in L]: `[${Lang}]: ${Lang extends B ? S : E[Lang & keyof E] & string}` }[L]
+  ? LangTexts<S, E, L, B>
   : ((params: Params<S, D>) => string) & {
       [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
     }
