@@ -47,9 +47,9 @@ const WORDS =
   )
 const PARAMS = ['count', 'name', 'amount', 'user', 'total', 'index']
 
-function sentence(i: number, lang: string) {
-  const words = Array.from({ length: 3 + Math.floor(rand() * 6) }, () => pick(WORDS))
-  return `${lang === 'en' ? '' : `${lang} `}${words.join(' ')} ${i}`
+function words(i: number, lang: string) {
+  const list = Array.from({ length: 3 + Math.floor(rand() * 6) }, () => pick(WORDS))
+  return [...(lang === 'en' ? [] : [lang]), ...list, String(i)]
 }
 
 // [placeholder kind, name]: plain `{{name}}` or typed `p(name).type(arg)`
@@ -67,13 +67,17 @@ function params(): Param[] {
   })
 }
 
+// Placeholders sit between the words, like in real texts, so each language differs around them
 function text(i: number, lang: string, ps: Param[]) {
-  const s = sentence(i, lang)
+  const parts = words(i, lang)
   const order = lang === 'en' ? ps : [...ps].reverse()
-  return {
-    code: `\`${s}${order.map((p) => ` ${p.code}`).join('')}\``,
-    key: `${s}${order.map((p) => ` {{${p.name}}}`).join('')}`,
+  const at = (n: number) => Math.round(((n + 1) * parts.length) / (order.length + 1))
+  const join = (placeholder: (p: Param) => string) => {
+    const out = [...parts]
+    for (let n = order.length - 1; n >= 0; n--) out.splice(at(n), 0, placeholder(order[n]!))
+    return out.join(' ')
   }
+  return { code: `\`${join((p) => p.code)}\``, key: join((p) => `{{${p.name}}}`) }
 }
 
 function translation(i: number) {
