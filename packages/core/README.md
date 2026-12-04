@@ -364,6 +364,22 @@ lang/
 - If two texts in one group have the same base text, `group()` reports a duplicate key. Give one a
   custom key.
 
+### Large projects
+
+To know the type of a tree, TypeScript checks every `t()` call in it. When a component reads the root tree, that is every text of the app. With tens of thousands of texts the editor gets slow, because it checks the whole tree again after each edit. A type checker that runs in parallel (`tsgo`) checks the whole tree in each worker that needs it.
+
+Let components import only the tree of their feature, and bind it there. `pickLang` and the
+adapters take any subtree:
+
+```ts
+import { login } from './translations/pages/login'
+
+const loginLang = pickLang(login, 'de')
+loginLang((l) => l.form).title
+```
+
+The editor then checks only the texts of the open component. The full type check gets faster when no file builds the root tree at all: with 20,000 texts in 100 features, 1.7 s with a root tree and 0.5 s without one.
+
 ## Errors
 
 | Message                                              | Cause                                                       |
