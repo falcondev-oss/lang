@@ -212,9 +212,21 @@ type ItemKey<Item, B extends string> = Item extends TranslationEntry
     : never
   : keyof Item & string
 
+type NestedKeyMessage = 'Nested object in group() must have exactly one key'
+
+/** The key of an item, or the error message if it has not exactly one key. */
+type ValidKey<Key extends string> = [Key] extends [never]
+  ? NestedKeyMessage
+  : [Several<Key>] extends [never]
+    ? StripParams<Key>
+    : NestedKeyMessage
+
+/** `T` if it is a union of several members, else `never`. */
+type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) : never
+
 /** The key of each item, as a tuple of strings. */
 type ItemKeys<Items extends readonly unknown[], B extends string> = {
-  [I in keyof Items]: StripParams<ItemKey<Items[I], B>>
+  [I in keyof Items]: ValidKey<ItemKey<Items[I], B>>
 }
 
 // Key → index of every item with that key. Items with the same key merge into a union of indices.
@@ -226,33 +238,23 @@ type KeyIndices<Keys extends readonly unknown[]> = {
 /** Indices of the items whose key is used more than once. */
 type DuplicateIndices<Indices> = { [K in keyof Indices]: Several<Indices[K]> }[keyof Indices]
 
-/** `T` if it is a union of several members, else `never`. */
-type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) : never
-
-type NestedKeyMessage = 'Nested object in group() must have exactly one key'
-
-type ItemIssue<Key extends string, I, Duplicates> = [Key] extends [never]
-  ? NestedKeyMessage
-  : IsUnion<Key> extends true
-    ? NestedKeyMessage
-    : I extends Duplicates
-      ? `Duplicate key in group(): ${StripParams<Key>}`
-      : never
-
-type GroupIssues<Items extends readonly unknown[], B extends string, Duplicates> = {
-  [I in keyof Items]: ItemIssue<ItemKey<Items[I], B>, I, Duplicates>
-}
-
 // Maps each `group()` argument to an error string if it is invalid. Intersected with the arguments,
 // so the error shows up at the offending argument. Valid arguments resolve to `unknown`, so the
 // common case costs no tuple comparison.
 export type GroupCheck<
   Items extends readonly unknown[],
   B extends string,
-  Issues extends readonly unknown[] = GroupIssues<Items, B, DuplicateIndices<KeyIndices<ItemKeys<Items, B>>>>,
-> = [Issues[number]] extends [never]
+  Keys extends readonly unknown[] = ItemKeys<Items, B>,
+  Duplicates = DuplicateIndices<KeyIndices<Keys>>,
+> = [Duplicates | Extract<Keys[number], NestedKeyMessage>] extends [never]
   ? unknown
-  : { [I in keyof Issues]: [Issues[I]] extends [never] ? unknown : Issues[I] }
+  : {
+      [I in keyof Keys]: Keys[I] extends NestedKeyMessage
+        ? NestedKeyMessage
+        : I extends Duplicates
+          ? `Duplicate key in group(): ${Keys[I] & string}`
+          : unknown
+    }
 
 // A text in a group drops its base text: the key already is the base text
 export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
