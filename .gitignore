@@ -5,5 +5,3 @@ dist/
 .eslintcache
 .types/
 tsconfig.tsbuildinfo
-bench/.generated/
-bench/HILLCLIMB.local.md
