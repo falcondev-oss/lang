@@ -1,0 +1,62 @@
+---
+/** A highlighted file, optionally with an error under one range, a status line and a popup. */
+import { ICON, paint } from './code'
+
+type Props = {
+  file: string
+  fw?: string
+  code: string
+  /** Line index and the character range to underline. */
+  sq?: { line: number; range: [number, number] }
+  status?: { kind: 'bad' | 'good'; text: string }
+  /** A hover popup below a line, shown in the flow of the code. */
+  tip?: { line: number; text: string }
+  /** An autocomplete list below a line. */
+  complete?: { line: number; items: { label: string; detail: string }[]; doc: string }
+  hidden?: boolean
+  case?: string
+}
+
+const { file, fw = '', code, sq, status, tip, complete, hidden, case: caseName } = Astro.props
+const lines = code.replace(/\n$/, '').split('\n')
+---
+
+<div class="ed" hidden={hidden} data-case={caseName}>
+  <div class="ed-bar">
+    <Fragment set:html={ICON.file} /><span class="file">{file}</span><span class="fw">{fw}</span>
+  </div>
+  <div class="ed-body">
+    {
+      lines.map((text, i) => (
+        <>
+          <div class:list={['ln', { hl: sq?.line === i }]}>
+            <div set:html={paint(text, -1, sq?.line === i ? sq.range : null)} />
+          </div>
+          {tip?.line === i && <div class="tip show">{tip.text}</div>}
+          {complete?.line === i && (
+            <div class="ac show">
+              <div class="ac-list">
+                {complete.items.map((item, k) => (
+                  <div class:list={['ac-i', { on: k === 0 }]}>
+                    <i>ab</i>
+                    {item.label}
+                    <small>{item.detail}</small>
+                  </div>
+                ))}
+              </div>
+              <div class="ac-doc">{complete.doc}</div>
+            </div>
+          )}
+        </>
+      ))
+    }
+  </div>
+  {
+    status && (
+      <div class:list={['ed-status', status.kind]}>
+        <Fragment set:html={status.kind === 'bad' ? ICON.x : ICON.check} />
+        <span>{status.text}</span>
+      </div>
+    )
+  }
+</div>
