@@ -124,27 +124,31 @@ main:has(.landing) .content-panel {
     color: inherit;
   }
 
-  /* decode (dither): a glyph sits on each character until it resolves */
+  /* decode (dither): the letters stay in place, transparent, under a layer of blocks */
   & .sc {
-    position: relative;
     -webkit-text-fill-color: transparent;
   }
-  /* the glyph is clipped to the character's own box, so no fallback font can make it spill */
-  & .sc::after {
-    content: attr(data-g);
+  & :has(> .sc-layer) {
+    position: relative;
+  }
+  & .sc-layer {
     position: absolute;
     inset: 0;
+    pointer-events: none;
+  }
+  /* each block is clipped to its letter's box, so no fallback font can make it spill */
+  & .sc-g {
+    position: absolute;
     display: flex;
     justify-content: center;
     overflow: hidden;
-    -webkit-text-fill-color: currentColor;
-    opacity: 0.4;
+    color: var(--accent);
+    opacity: 0.75;
     font-family: ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
     font-weight: 400;
     font-style: normal;
     letter-spacing: 0;
-    line-height: inherit;
-    pointer-events: none;
+    white-space: pre;
   }
 
   /* ---------- buttons ---------- */
