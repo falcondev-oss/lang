@@ -126,6 +126,29 @@ export type CheckedBase<
     : `Unknown parameter type '${UnknownParamTypes<Base, D>}'. Define it in createI18n({ parameter })`
   : Base
 
+type KeyObjectMessage = 'The key object of t() must have exactly one key'
+
+/** A key object passes when it has one key and its text names no unknown parameter type. */
+type KeyObjectCheck<Base, D extends ParamDefs> = [keyof Base] extends [never]
+  ? KeyObjectMessage
+  : [Several<keyof Base>] extends [never]
+    ? Base[keyof Base] extends `${string}{{${string}:${string}`
+      ? { [K in keyof Base]: CheckedBase<Base[K] & string, D> }
+      : unknown
+    : KeyObjectMessage
+
+/**
+ * First argument of the full `t()` signature: a text or a `{ key: text }` object. A key object is
+ * intersected with its check; `Base` must stay at the top level of this type, or TypeScript does
+ * not infer the object with literal types.
+ */
+type CheckedSource<Base, D extends ParamDefs> =
+  | (Base extends string ? CheckedBase<Base, D> : never)
+  | (Base & (Base extends string ? never : KeyObjectCheck<Base, D>))
+
+/** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
+type SourceText<Base> = Base extends string ? Base : Base[keyof Base] & string
+
 type ParamTypeMessage<Name extends PropertyKey, F> = F extends ''
   ? `Parameter {{${Name & string}}} must have no type, like in the base text`
   : `Parameter {{${Name & string}}} must have the type '${F & string}', like in the base text`
@@ -362,6 +385,11 @@ export type TextResult<Text, Others, B extends string> = {
       : 1
 }
 
+/** The result of the full `t()` signature: one text, or a `{ key: text }` object. */
+type SourceResult<Base, Others, B extends string> = Base extends string
+  ? TextResult<Base, Others, B>
+  : { -readonly [K in keyof Base]: TextResult<Base[K], Others, B> }
+
 /** Defines a parameter type: how a value is formatted, and which argument it takes. */
 export type DefineParam<L extends string> = <Value, Arg extends ParamArg = undefined>(
   format: (lang: L, value: Value, arg: Arg) => string,
@@ -443,36 +471,44 @@ export function createI18n<
     ) as ParamBuilder<Name, Defs>
   }
 
+  // Plain texts resolve on the first signature, so they skip the checks of the keyed form. The second
+  // signature takes both forms, so its errors also describe a wrong plain text.
   /**
    * Defines one text. The first argument is the base-language text, the second the other languages.
    * Every language must use the same parameters with the same types.
-   * To put a text under a key of your choice, use a plain object: `{ cancel: t('Cancel', …) }`.
+   * Pass `{ key: text }` as the first argument to put the text under a key of your choice.
    *
    * @example
    * t('Save', { de: 'Speichern' })
    * t('Discard {{amount}} items', { de: '{{amount}} Elemente verwerfen' })
+   * t({ cancel: 'Cancel' }, { de: 'Abbrechen' }) // { cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
    */
   function t<
     const Base extends string,
     const Others extends CheckedOthers<Base, Others, Exclude<Languages, BaseLanguage>>,
-  >(base: CheckedBase<Base, Defs>, translations: Others) {
-    return { [MARK]: 1, [baseLanguage]: base, ...translations } as TextResult<
-      Base,
-      Others,
-      BaseLanguage
-    >
+  >(base: CheckedBase<Base, Defs>, translations: Others): TextResult<Base, Others, BaseLanguage>
+  function t<
+    const Base extends string | Record<string, string>,
+    const Others extends CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
+  >(base: CheckedSource<Base, Defs>, translations: Others): SourceResult<Base, Others, BaseLanguage>
+  function t(base: string | Record<string, string>, translations: object): object {
+    if (typeof base === 'string') return { [MARK]: 1, [baseLanguage]: base, ...translations }
+    const [key, ...more] = Object.keys(base)
+    if (key === undefined || more.length > 0)
+      throw new Error('The key object of t() must have exactly one key')
+    return { [key]: { [MARK]: 1, [baseLanguage]: base[key], ...translations } }
   }
 
   type GroupItem = TranslationEntry | TranslationTree
 
   /**
-   * Collects texts into an object keyed by their base-language text.
+   * Collects texts into an object keyed by their base-language text (or custom key).
    * A single-key object puts a subtree or a text under that key. Duplicate keys are a type error.
    *
    * @example
    * group(
    *   t('Save', { de: 'Speichern' }), // key `Save`
-   *   { cancel: t('Cancel', { de: 'Abbrechen' }) }, // key `cancel`
+   *   t({ cancel: 'Cancel' }, { de: 'Abbrechen' }), // key `cancel`
    *   { confirm: group(t('Delete', { de: 'Löschen' })) }, // key `confirm`
    * )
    */

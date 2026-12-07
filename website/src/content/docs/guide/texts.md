@@ -17,24 +17,26 @@ t('Save', { de: 'Speichern' })
 
 ## Custom keys
 
-To use a key that differs from the base text, put the text in a plain object:
+To use a key that differs from the base text, pass a single-key object:
 
 ```ts
-{
-  cancel: t('Cancel', { de: 'Abbrechen' })
-}
-// key `cancel`, text 'Cancel' / 'Abbrechen'
+t({ cancel: 'Cancel' }, { de: 'Abbrechen' })
+// { cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
 ```
 
-Use a custom key for long texts, or when the key must stay stable while the English text changes. Inside [`group()`](/guide/groups), pass the object as one item:
+Use a custom key for long texts, or when the key must stay stable while the English text changes. [`group()`](/guide/groups) puts the text under its key:
 
 ```ts
-group(t('Save', { de: 'Speichern' }), {
-  confirmDelete: t('Do you really want to delete this entry?', {
-    de: 'Möchten Sie diesen Eintrag wirklich löschen?',
-  }),
-})
+group(
+  t('Save', { de: 'Speichern' }),
+  t(
+    { confirmDelete: 'Do you really want to delete this entry?' },
+    { de: 'Möchten Sie diesen Eintrag wirklich löschen?' },
+  ),
+)
 ```
+
+A plain object around `t()` gives the same tree: `{ cancel: t('Cancel', { de: 'Abbrechen' }) }`. The type check of the keyed form costs about twice that of a plain `t()` call, so in very large projects prefer the plain object.
 
 ## Types
 

@@ -15,7 +15,7 @@ Returns `{ t, p, group, pickLang, languages, base, params }`. Pass the whole obj
 
 ## `t(baseText, otherLanguages)`
 
-One text. The key is the base text. For a custom key, put it in a plain object: `{ cancel: t('Cancel', { de: 'Abbrechen' }) }`. See [Texts](/guide/texts).
+One text. The key is the base text. For a custom key, pass a single-key object: `t({ cancel: 'Cancel' }, { de: 'Abbrechen' })`. See [Texts](/guide/texts).
 
 ## `p(name)`
 
@@ -23,7 +23,7 @@ Writes a typed placeholder: `p('createdAt').date('short')` returns `'{{createdAt
 
 ## `group(...items)`
 
-Turns texts into an object keyed by base text, or by the key of a single-key object. See [Groups](/guide/groups).
+Turns texts into an object keyed by base text, or by custom key. A single-key object puts a subtree or a text under that key. See [Groups](/guide/groups).
 
 ## `pickLang(translations, language)`
 

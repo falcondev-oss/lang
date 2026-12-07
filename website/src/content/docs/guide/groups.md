@@ -5,12 +5,12 @@ description: 'Build the translation tree with group() and plain objects: texts k
 
 ## `group(...items)`
 
-`group()` turns a list of texts into an object. Each text's key is its base text, or the key of a single-key object around it.
+`group()` turns a list of texts into an object. Each text's key is its base text, or its [custom key](/guide/texts#custom-keys).
 
 ```ts
 const actions = group(
   t('Save', { de: 'Speichern' }), // key 'Save'
-  { cancel: t('Cancel', { de: 'Abbrechen' }) }, // key 'cancel'
+  t({ cancel: 'Cancel' }, { de: 'Abbrechen' }), // key 'cancel'
 )
 // actions.Save, actions.cancel
 ```

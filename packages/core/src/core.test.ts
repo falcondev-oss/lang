@@ -20,7 +20,7 @@ const TRANSLATIONS = {
     t(`Created on ${p('createdAt').date('short')}`, {
       de: `Am ${p('createdAt').date('long')} erstellt`,
     }),
-    { cancel: t('Cancel', { de: 'Abbrechen' }) },
+    t({ cancel: 'Cancel' }, { de: 'Abbrechen' }),
     { other: t('Other', { de: 'Andere' }) },
     { nested: group(t('Delete', { de: 'Löschen' })) },
   ),
@@ -133,6 +133,13 @@ describe('errors', () => {
   test('unsupported language', () => {
     // @ts-expect-error not a configured language
     expect(() => pickLang(TRANSLATIONS, 'fr')).toThrow("Unsupported language: 'fr'")
+  })
+
+  test('keyed t() with more than one key', () => {
+    // @ts-expect-error also a type error
+    expect(() => t({ a: 'A', b: 'B' }, { de: 'A' })).toThrow(
+      'The key object of t() must have exactly one key',
+    )
   })
 
   test('parameter name that breaks the placeholder', () => {
