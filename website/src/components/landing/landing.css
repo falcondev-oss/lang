@@ -124,27 +124,31 @@ main:has(.landing) .content-panel {
     color: inherit;
   }
 
-  /* decode (dither): a glyph sits on each character until it resolves */
+  /* decode (dither): the letters stay in place, transparent, under a layer of blocks */
   & .sc {
-    position: relative;
     -webkit-text-fill-color: transparent;
   }
-  /* the glyph is clipped to the character's own box, so no fallback font can make it spill */
-  & .sc::after {
-    content: attr(data-g);
+  & :has(> .sc-layer) {
+    position: relative;
+  }
+  & .sc-layer {
     position: absolute;
     inset: 0;
+    pointer-events: none;
+  }
+  /* each block is clipped to its letter's box, so no fallback font can make it spill */
+  & .sc-g {
+    position: absolute;
     display: flex;
     justify-content: center;
     overflow: hidden;
-    -webkit-text-fill-color: currentColor;
-    opacity: 0.4;
+    color: var(--accent);
+    opacity: 0.75;
     font-family: ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, Consolas, monospace;
     font-weight: 400;
     font-style: normal;
     letter-spacing: 0;
-    line-height: inherit;
-    pointer-events: none;
+    white-space: pre;
   }
 
   /* ---------- buttons ---------- */
@@ -343,39 +347,6 @@ main:has(.landing) .content-panel {
   & .ln.hl > div {
     background: color-mix(in oklch, var(--err) 12%, transparent);
   }
-  /* editable editors: no hanging indent, so the textarea sits exactly on the code */
-  & .ed.edit .ln > div {
-    padding-left: 2.75rem;
-    text-indent: 0;
-  }
-  & .ed-ta {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    resize: none;
-    overflow: hidden;
-    padding: 0.7rem 1rem 0.7rem 2.75rem;
-    border: 0;
-    outline: none;
-    background: transparent;
-    font: inherit;
-    line-height: inherit;
-    color: transparent;
-    caret-color: var(--accent);
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-    tab-size: 2;
-  }
-  & .ed-ta::selection {
-    background: color-mix(in oklch, var(--accent) 30%, transparent);
-    color: transparent;
-  }
-  & .ed:has(.ed-ta:focus) {
-    border-color: color-mix(in oklch, var(--accent) 45%, var(--line));
-  }
   & .ed-status {
     display: flex;
     align-items: center;
@@ -568,7 +539,6 @@ main:has(.landing) .content-panel {
     color: var(--tx);
     font-weight: 500;
   }
-
   /* ---------- rendered UI ---------- */
   & .ui {
     font-family: var(--sl-font);
@@ -591,125 +561,11 @@ main:has(.landing) .content-panel {
     font-weight: 550;
     font-size: 0.88rem;
   }
-  & .ui-btn.ghost {
-    background: transparent;
-    color: var(--tx);
-    border: 1px solid var(--line-2);
-  }
-  & .ui-h {
-    font-size: 1.25rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  & .ui-toast {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.5rem 0.8rem;
-    border-radius: 0.55rem;
-    background: var(--bg-2);
-    border: 1px solid var(--line-2);
-    font-size: 0.86rem;
-  }
-  & .ui-toast svg,
-  & .ui-dialog svg {
-    color: var(--err);
-  }
-  & .ui-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.3rem 0.75rem;
-    border-radius: 999px;
-    background: var(--accent-low);
-    color: color-mix(in oklch, var(--accent) 70%, var(--tx));
-    font-size: 0.86rem;
-    font-weight: 500;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  & .ui-meta {
-    color: var(--tx-3);
-    font-size: 0.92rem;
-    font-variant-numeric: tabular-nums;
-  }
   & .ui-total {
     font-size: 1.1rem;
     font-weight: 600;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-  & .ui-dialog {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.6rem;
-    font-weight: 600;
-  }
-  & .ui-link {
-    color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-  & .ui-in {
-    height: 2.2rem;
-    padding: 0 0.75rem;
-    display: flex;
-    align-items: center;
-    border-radius: 0.45rem;
-    border: 1px solid var(--err);
-    background: var(--bg-2);
-    font-size: 0.88rem;
-    color: var(--tx-2);
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  & .ui-msg {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--err);
-    font-size: 0.85rem;
-  }
-  & .ui-msg svg {
-    width: 15px;
-    height: 15px;
-  }
-  & .ui-field {
-    display: grid;
-    gap: 0.35rem;
-    width: min(16rem, 100%);
-  }
-  /* five languages of form fields have to fit next to the editor */
-  & .quad-row:has(.ui-field) {
-    padding-block: 0.4rem;
-    & .ui-field {
-      gap: 0.2rem;
-    }
-    & .ui-in {
-      height: 1.75rem;
-      font-size: 0.8rem;
-    }
-    & .ui-msg {
-      font-size: 0.8rem;
-    }
-  }
-  & .ui-bad {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 0.35rem;
-    border: 1px dashed color-mix(in oklch, var(--err) 60%, transparent);
-    color: var(--err);
-    font: 0.76rem var(--sl-font-mono);
-  }
-  & .ui-bad svg {
-    width: 13px;
-    height: 13px;
-  }
-  & .ui-none {
-    color: var(--tx-4);
-    font: 0.76rem var(--sl-font-mono);
   }
 
   /* ---------- reveal on scroll ---------- */
@@ -748,86 +604,21 @@ main:has(.landing) .content-panel {
   }
   & .hero-top {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: 1.5rem 4rem;
-    align-items: end;
+    gap: 1.25rem;
+    max-width: 52rem;
   }
   & .hero h1 {
-    font-size: clamp(2.3rem, 4.6vw, 4.1rem);
+    font-size: clamp(2.3rem, 5vw, 4.4rem);
     font-weight: 650;
     letter-spacing: -0.038em;
-    min-height: 3.24em;
   }
   & .hero .lede {
     color: var(--tx-2);
-    font-size: 1.06rem;
+    font-size: 1.1rem;
+    max-width: 44rem;
   }
   & .hero .actions {
     margin-top: 1.4rem;
-  }
-
-  /* ---------- playground ---------- */
-  & .book {
-    margin-top: clamp(2.5rem, 6vh, 4rem);
-    display: grid;
-    grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-    gap: clamp(1.25rem, 3vw, 2.5rem);
-    align-items: start;
-  }
-  & .book-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--line);
-  }
-  & .book-list li {
-    margin: 0;
-  }
-  & .book-list button {
-    all: unset;
-    box-sizing: border-box;
-    cursor: pointer;
-    position: relative;
-    display: grid;
-    gap: 0.05rem;
-    width: 100%;
-    padding: 0.55rem 0.25rem;
-    border-bottom: 1px solid var(--line);
-    transition: color 0.2s;
-    color: var(--tx-3);
-  }
-  & .book-list button b {
-    font-weight: 500;
-    font-size: 0.93rem;
-  }
-  & .book-list button small {
-    font: 0.72rem var(--sl-font-mono);
-    color: var(--tx-4);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  & .book-list button:hover,
-  & .book-list button[aria-current='true'] {
-    color: var(--tx);
-  }
-  & .book-list button[aria-current='true'] small {
-    color: var(--accent);
-  }
-  & .book-list button::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    bottom: -1px;
-    height: 1px;
-    width: 100%;
-    background: var(--accent);
-    transform-origin: left;
-    transform: scaleX(0);
-  }
-  & .book-list button[aria-current='true']::after {
-    transform: scaleX(1);
-    opacity: 0.5;
   }
   /* ---------- dither background ---------- */
   & .dither {
@@ -841,220 +632,12 @@ main:has(.landing) .content-panel {
     color: var(--accent);
     opacity: 0.17;
   }
-  & .bg-words {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    display: none;
-    &.on {
-      display: block;
-    }
-  }
-  & .bg-words .w {
-    position: absolute;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.35rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 0.4rem;
-    background: color-mix(in oklch, var(--bg) 80%, transparent);
-    backdrop-filter: blur(3px);
-    font: 0.82rem/1.2 var(--sl-font-mono);
-    color: var(--tx-2);
-    opacity: 0;
-    translate: 0 6px;
-    transition:
-      opacity 1.4s var(--ease),
-      translate 1.4s var(--ease);
-    overflow: hidden;
-    & > span {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    & :is(b, i) {
-      flex: none;
-    }
-    & b {
-      width: 1ch;
-      font-weight: 400;
-      color: var(--accent);
-    }
-    & i {
-      font-style: normal;
-      font-size: 0.66rem;
-      text-transform: uppercase;
-      color: var(--tx-3);
-    }
-    & i.de {
-      color: var(--de);
-    }
-    & i.es {
-      color: var(--es);
-    }
-    & i.ja {
-      color: var(--ja);
-    }
-    & i.pl {
-      color: var(--pl);
-    }
-    &.l {
-      left: var(--x);
-    }
-    &.r {
-      right: var(--x);
-    }
-    &.in {
-      opacity: 0.75;
-      translate: 0 0;
-    }
-    & span:lang(ja) {
-      font-family: 'Noto Sans JP Variable', var(--sl-font-mono);
-    }
-  }
-  & > :not(.dither, .bg-words) {
+  & > :not(.dither) {
     position: relative;
     z-index: 1;
   }
 
-  & .book-side {
-    min-width: 0;
-  }
-  & .scroll-hint {
-    display: none;
-  }
-
-  /* scroll mode: the playground sticks and the active case's underline fills while scrolling */
-  & .book-scroll.scroll {
-    & .book {
-      position: sticky;
-      top: var(--top);
-    }
-    &::after {
-      content: '';
-      display: block;
-      height: var(--steps-h);
-    }
-    & .book-list button[aria-current='true']::after {
-      opacity: 1;
-      transform: scaleX(var(--p, 0));
-    }
-    /* a rail left of the cases fills with the whole way through, a dot marks each case */
-    & .book-list {
-      position: relative;
-      padding-left: 1.1rem;
-      border-top: 0;
-    }
-    & .book-list::before,
-    & .book-list::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      width: 1px;
-      background: var(--line-2);
-    }
-    & .book-list::after {
-      background: var(--accent);
-      transform-origin: top;
-      transform: scaleY(var(--progress, 0));
-    }
-    & .book-list button::before {
-      content: '';
-      position: absolute;
-      left: calc(-1.1rem - 3px);
-      top: 1.05rem;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      box-sizing: border-box;
-      border: 1px solid var(--line-2);
-      background: var(--bg);
-      z-index: 1;
-      transition:
-        background-color 0.2s,
-        border-color 0.2s,
-        scale 0.2s;
-    }
-    & .book-list button.done::before {
-      border-color: var(--accent);
-    }
-    & .book-list button[aria-current='true']::before {
-      border-color: var(--accent);
-      background: var(--accent);
-      scale: 1.3;
-    }
-    & .book-list button.done {
-      color: var(--tx-2);
-    }
-    & .scroll-hint {
-      display: flex;
-      align-items: center;
-      gap: 0.55rem;
-      margin: 1.1rem 0 0;
-      padding-left: 1.1rem;
-      font: 0.74rem var(--sl-font-mono);
-      color: var(--tx-3);
-      transition: opacity 0.3s;
-    }
-    & .chev {
-      width: 0.45rem;
-      height: 0.45rem;
-      border-right: 1.5px solid var(--accent);
-      border-bottom: 1.5px solid var(--accent);
-      rotate: 45deg;
-      animation: landing-nudge 1.8s var(--ease) infinite;
-    }
-    &.at-end .scroll-hint {
-      opacity: 0;
-    }
-    & .ed .ed-body {
-      min-height: calc(11lh + 1.4rem);
-    }
-  }
-  & .book-list .tag {
-    justify-self: start;
-    margin-top: 0.15rem;
-    padding: 0 0.35rem;
-    border-radius: 0.25rem;
-    background: var(--accent-low);
-    color: color-mix(in oklch, var(--accent) 70%, var(--tx));
-    font: 0.66rem var(--sl-font-mono);
-  }
-  & .book-stage {
-    display: grid;
-    gap: 0.75rem;
-    min-width: 0;
-  }
-  & .book-head {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-  & .book-head .step {
-    font: 0.76rem var(--sl-font-mono);
-    color: var(--tx-4);
-    font-variant-numeric: tabular-nums;
-  }
-  & .book-head .hint {
-    margin-left: auto;
-    color: var(--tx-4);
-    font-size: 0.82rem;
-  }
-  & .book-head .hint code {
-    color: var(--tx-2);
-  }
-  & .book-two {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-    gap: 0.75rem;
-    align-items: start;
-  }
+  /* ---------- rendered rows ---------- */
   & .quad {
     border: 1px solid var(--line);
     border-radius: 0.6rem;
@@ -1112,78 +695,6 @@ main:has(.landing) .content-panel {
     min-width: 0;
   }
 
-  /* ---------- zod form ---------- */
-  & .zod {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    gap: clamp(2rem, 5vw, 4.5rem);
-    align-items: start;
-  }
-  & .zplay {
-    display: grid;
-    gap: 0.85rem;
-  }
-  & .zform {
-    display: grid;
-    gap: 1rem;
-    padding: 1.4rem;
-    border: 1px solid var(--line);
-    border-radius: 0.6rem;
-    background: var(--bg-2);
-  }
-  & .zform label {
-    display: grid;
-    gap: 0.35rem;
-    font-size: 0.86rem;
-    color: var(--tx-2);
-  }
-  & .zform label > span {
-    display: flex;
-    justify-content: space-between;
-  }
-  & .zform label > span code {
-    color: var(--tx-4);
-    font-size: 0.78rem;
-  }
-  & .zform input {
-    font: 0.95rem var(--sl-font);
-    color: var(--tx);
-    height: 2.5rem;
-    padding: 0 0.8rem;
-    border-radius: 0.45rem;
-    border: 1px solid var(--line-2);
-    background: var(--bg);
-    caret-color: var(--accent);
-    transition: border-color 0.2s;
-  }
-  & .zform input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-  & .zform input[aria-invalid='true'] {
-    border-color: var(--err);
-  }
-  & .zform .ui-msg {
-    min-height: 1.3rem;
-  }
-  & .zrow {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-  & .zrow small {
-    color: var(--tx-4);
-    font-size: 0.8rem;
-  }
-  & .safety {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: clamp(2rem, 5vw, 4.5rem);
-    align-items: center;
-  }
-
   & .closing {
     display: grid;
     justify-items: center;
@@ -1202,40 +713,107 @@ main:has(.landing) .content-panel {
   & .foot a {
     text-underline-offset: 0.2em;
   }
+  /* ---------- new layout ---------- */
+  & .demo {
+    margin-top: clamp(2.5rem, 6vh, 4rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    gap: 0.75rem;
+    align-items: start;
+  }
+  & .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
+    align-items: start;
+  }
+  & .pair > div:first-child {
+    position: sticky;
+    top: 6rem;
+  }
+  & .stack {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  & .pair .seg {
+    margin-top: 1.5rem;
+    flex-wrap: wrap;
+  }
+  & [data-case][hidden] {
+    display: none;
+  }
+  & .quad-bar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  & .quad-bar input {
+    width: 6.5rem;
+    height: 1.4rem;
+    padding: 0 0.4rem;
+    border: 1px solid var(--line-2);
+    border-radius: 0.3rem;
+    background: var(--bg);
+    color: var(--tx);
+    font: inherit;
+    caret-color: var(--accent);
+  }
+  & .quad-bar input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  & .quad .q {
+    justify-content: space-between;
+  }
+  /* popups sit in the flow below their line, so they never cover other content */
+  & .ed-body :is(.tip, .ac) {
+    position: relative;
+    left: auto;
+    margin: 0.3rem 1rem 0.45rem 2.4rem;
+  }
+  & .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2rem;
+  }
+  & .facts a {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line-2);
+    text-decoration: none;
+  }
+  & .facts a:hover h3 {
+    color: var(--accent);
+  }
+  & .facts h3 {
+    font-size: 1.05rem;
+    letter-spacing: -0.01em;
+    transition: color 0.2s;
+  }
+  & .facts p {
+    color: var(--tx-3);
+    font-size: 0.92rem;
+  }
 
   @media (max-width: 1000px) {
-    & .book,
-    & .book-two {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    & .book-list {
-      display: flex;
-      overflow-x: auto;
-      border: 0;
-      gap: 0.35rem;
-      padding-bottom: 0.25rem;
-    }
-    & .book-list button {
-      white-space: nowrap;
-      border: 1px solid var(--line);
-      border-radius: 0.45rem;
-      padding-inline: 0.7rem;
-    }
-    & .book-list :is(small, .tag) {
-      display: none;
-    }
-    & .book-head .hint {
-      margin-left: 0;
+    & .facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (max-width: 900px) {
-    & .hero-top,
-    & .zod,
-    & .safety {
+    & .demo,
+    & .pair {
       grid-template-columns: minmax(0, 1fr);
     }
-    & .hero h1 {
-      min-height: 0;
+    & .pair > div:first-child {
+      position: static;
+    }
+  }
+  @media (max-width: 560px) {
+    & .facts {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (prefers-reduced-motion: reduce) {

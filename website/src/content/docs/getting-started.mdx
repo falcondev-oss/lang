@@ -37,14 +37,14 @@ npm add @falcondev-oss/lang-core
 
 ## 2. Create the setup
 
-Call `createLang()` once per app and export what you need. `base` is the language your source texts are written in, `languages` lists every language you support.
+Call `createI18n()` once per app and export what you need. `base` is the language your source texts are written in, `languages` lists every language you support.
 
 ```ts title="lang/setup.ts"
-import { createLang } from '@falcondev-oss/lang-core'
+import { createI18n } from '@falcondev-oss/lang-core'
 
-export const lang = createLang({ base: 'en', languages: ['en', 'de'] })
-export const { t, group } = lang
-export type Language = (typeof lang.languages)[number] // 'en' | 'de'
+export const i18n = createI18n({ languages: ['en', 'de'], base: 'en' })
+export const { t, p, group, pickLang } = i18n
+export type Language = (typeof i18n.languages)[number] // 'en' | 'de'
 ```
 
 ## 3. Write texts
@@ -54,7 +54,7 @@ A text is the English source text plus every other language. The English text is
 ```ts title="lang/translations.ts"
 import { group, t } from './setup'
 
-export const translations = {
+export const TRANSLATIONS = {
   common: group(t('Save', { de: 'Speichern' }), t('Cancel', { de: 'Abbrechen' })),
   login: {
     title: t('Sign in', { de: 'Anmelden' }),
@@ -73,18 +73,18 @@ Leave out `de` and TypeScript reports the missing translation at that line. Hove
 ```ts title="lang/index.ts"
 import { createUseLang } from '@falcondev-oss/lang-vue'
 import { ref } from 'vue'
-import { lang, type Language } from './setup'
-import { translations } from './translations'
+import { i18n, type Language } from './setup'
+import { TRANSLATIONS } from './translations'
 
 export const locale = ref<Language>('en')
-export const useLang = createUseLang(lang, locale, translations)
+export const useLang = createUseLang(i18n, locale, TRANSLATIONS)
 ```
 
 ```vue title="LoginForm.vue"
 <script setup lang="ts">
 import { useLang } from '~/lang'
 
-const text = useLang((all) => all.login)
+const text = useLang((l) => l.login)
 </script>
 
 <template>
@@ -99,10 +99,10 @@ const text = useLang((all) => all.login)
 
 ```ts title="lang/index.ts"
 import { createLangContext } from '@falcondev-oss/lang-react'
-import { lang } from './setup'
-import { translations } from './translations'
+import { i18n } from './setup'
+import { TRANSLATIONS } from './translations'
 
-export const { LangProvider, useLang } = createLangContext(lang, translations)
+export const { LangProvider, useLang } = createLangContext(i18n, TRANSLATIONS)
 ```
 
 ```tsx title="App.tsx"
@@ -120,7 +120,7 @@ export function App() {
 }
 
 function LoginTitle() {
-  const text = useLang((all) => all.login)
+  const text = useLang((l) => l.login)
   return <h1>{text.title}</h1>
 }
 ```
@@ -131,16 +131,16 @@ Every `useLang()` below the provider re-renders when `lang` changes. See [React]
   <TabItem label="TypeScript">
 
 ```ts
-import { lang } from './lang/setup'
-import { translations } from './lang/translations'
+import { pickLang } from './lang/setup'
+import { TRANSLATIONS } from './lang/translations'
 
-const useLang = lang.createUseLang('de', translations)
+const lang = pickLang(TRANSLATIONS, 'de')
 
-useLang().common.Save // 'Speichern'
-useLang((all) => all.login).errors['Invalid email address'] // 'Ungültige E-Mail-Adresse'
+lang().common.Save // 'Speichern'
+lang((l) => l.login).errors['Invalid email address'] // 'Ungültige E-Mail-Adresse'
 ```
 
-`createUseLang` binds one language. Call it again for another language, or use an adapter for reactive switching.
+`pickLang` binds one language. Call it again for another language, or use an adapter for reactive switching.
 
   </TabItem>
 </Tabs>
@@ -148,5 +148,5 @@ useLang((all) => all.login).errors['Invalid email address'] // 'Ungültige E-Mai
 ## Next
 
 - [Texts](/guide/texts): custom keys and what the types show
-- [Parameters](/guide/parameters): numbers, names, plurals, `Intl`
+- [Parameters](/guide/parameters): values in texts, dates, numbers, currencies
 - [Zod](/guide/zod): translated validation messages

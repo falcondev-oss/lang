@@ -111,6 +111,9 @@ t({ cancel: 'Cancel' }, { de: 'Abbrechen' })
 
 Use a custom key for long texts, or when the key must stay the same while the English text changes.
 The result is an object with this one key, so `group()` puts the text under `cancel`.
+A plain object around `t()` gives the same tree: `{ cancel: t('Cancel', { de: 'Abbrechen' }) }`.
+The type check of the keyed form costs about twice that of a plain `t()` call, so in very
+large projects prefer the plain object.
 
 ### Parameters
 
@@ -363,16 +366,32 @@ lang/
 - If two texts in one group have the same base text, `group()` reports a duplicate key. Give one a
   custom key.
 
+### Large projects
+
+To know the type of a tree, TypeScript checks every `t()` call in it. When a component reads the root tree, that is every text of the app. With tens of thousands of texts the editor gets slow, because it checks the whole tree again after each edit. A type checker that runs in parallel (`tsgo`) checks the whole tree in each worker that needs it.
+
+Let components import only the tree of their feature, and bind it there. `pickLang` and the
+adapters take any subtree:
+
+```ts
+import { login } from './translations/pages/login'
+
+const loginLang = pickLang(login, 'de')
+loginLang((l) => l.form).title
+```
+
+The editor then checks only the texts of the open component. The full type check gets faster when no file builds the root tree at all: with 20,000 texts in 100 features, 1.7 s with a root tree and 0.5 s without one.
+
 ## Errors
 
-| Message                                              | Cause                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------- |
-| `Unsupported language: 'fr'`                         | `pickLang` got a language not in `languages`.                       |
-| `Nested object in group() must have exactly one key` | An object passed to `group()` has zero or several keys.             |
-| `Duplicate key in group(): Save`                     | Two items in one `group()` have the same key.                       |
-| `The key object of t() must have exactly one key`    | `t({ a: '…', b: '…' }, …)`: the custom key object has several keys. |
-| `Parameter names must not contain : { }`             | `p('a:b')`: the name would break the placeholder.                   |
-| `Missing translation for lang 'de' at 'key'`         | A text lacks a language (only possible by bypassing types).         |
-| `Invalid translation object at key 'x'`              | A leaf in the tree is not a `t()` result.                           |
-| `Unknown parameter type 'time' in '{{d:time}}'`      | A placeholder uses a type that `parameter` does not define.         |
-| `Missing parameter 'amount' for '...'`               | A text function was called without one of its parameters.           |
+| Message                                              | Cause                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------ |
+| `Unsupported language: 'fr'`                         | `pickLang` got a language not in `languages`.                |
+| `Nested object in group() must have exactly one key` | An object passed to `group()` has zero or several keys.      |
+| `Duplicate key in group(): Save`                     | Two items in one `group()` have the same key.                |
+| `The key object of t() must have exactly one key`    | `t({ a: '…', b: '…' }, …)`: the key object has several keys. |
+| `Parameter names must not contain : { }`             | `p('a:b')`: the name would break the placeholder.            |
+| `Missing translation for lang 'de' at 'key'`         | A text lacks a language (only possible by bypassing types).  |
+| `Invalid translation object at key 'x'`              | A leaf in the tree is not a `t()` result.                    |
+| `Unknown parameter type 'time' in '{{d:time}}'`      | A placeholder uses a type that `parameter` does not define.  |
+| `Missing parameter 'amount' for '...'`               | A text function was called without one of its parameters.    |

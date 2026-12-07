@@ -6,29 +6,26 @@ description: 'Use the same translations on the server: pass the recipient langua
 A server handles many users at once, so there is no global language. Pass the recipient's language explicitly:
 
 ```ts
-const mail = createUseLang(user.locale, translations)((all) => all.mails.welcome)
+const mail = pickLang(TRANSLATIONS, user.locale)((l) => l.mails.welcome)
 
 await sendMail({
   to: user.email,
   subject: mail.subject,
-  text: mail.greeting({ name: user.name }),
+  text: mail['Hello {{name}}']({ name: user.name }),
 })
 ```
 
 ## Translated Zod errors per request
 
-For translated Zod errors on the server, let `current` read the language of the current request, for example from `AsyncLocalStorage` set in a tRPC or Hono middleware:
+For translated [Zod errors](/guide/zod) on the server, let `getLocale()` read the language of the current request, for example from `AsyncLocalStorage` set in a tRPC or Hono middleware:
 
 ```ts
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { Language } from './lang/setup'
 
-const requestLocale = new AsyncLocalStorage<'en' | 'de'>()
+const requestLocale = new AsyncLocalStorage<Language>()
 
-createLang({
-  base: 'en',
-  languages: ['en', 'de'],
-  current: () => requestLocale.getStore() ?? 'en',
-})
+export const getLocale = () => requestLocale.getStore() ?? 'en'
 ```
 
-The schema module stays the same in app and backend, see [Zod](/guide/zod).
+The schema module stays the same in app and backend.

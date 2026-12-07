@@ -1,198 +1,391 @@
 ---
 import './landing.css'
-import { createUseLang, lang as site, prefix, type Language } from '../../i18n/lang'
+import { createUseLang, prefix, type Language } from '../../i18n/lang'
 import { translations } from '../../i18n/translations'
-import { ITEMS } from './items'
-import type { ZodMessages } from './page'
-import type { PlaygroundStrings } from './playground'
+import CodeBox from './CodeBox.astro'
+import { LANGS } from './code'
 
-interface Props {
-  lang?: Language
-}
+type Props = { lang?: Language }
+
 const { lang = 'en' } = Astro.props
-const read = (l: Language) => createUseLang(l, translations)()
-const text = read(lang)
+const text = createUseLang(lang, translations)().landing
 const base = prefix(lang)
-
 const repo = 'https://github.com/falcondev-oss/lang'
 const install = 'pnpm add @falcondev-oss/lang-core'
-const copyIcon =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>'
 
-const { playground: pg } = text
-const strings: PlaygroundStrings = {
-  titles: pg.items,
-  subs: pg.subs,
-  tags: { tryIt: pg.ui.tryIt, fixIt: pg.ui.fixIt },
-  scrollHint: pg.scrollHint,
-  steps: ITEMS.map((_, i) => pg.step({ n: i + 1, of: ITEMS.length })),
-  renders: pg.ui.renders,
-  live: pg.ui.live,
-  noProblems: pg.ui['No problems'],
-  solved: pg.ui['Compiles. Every language renders.'],
-  nothing: pg.ui['nothing rendered'],
+/** The underline range of `word` on line `line` of `code`. */
+function mark(code: string, line: number, word: string) {
+  const start = code.split('\n')[line]!.indexOf(word)
+  return { line, range: [start, start + word.length] as [number, number] }
 }
-const each = <T,>(fn: (l: Language) => T) =>
-  Object.fromEntries(site.languages.map((l) => [l, fn(l)])) as Record<Language, T>
-const messages: ZodMessages = each((l) => {
-  const v = read(l).validation
-  return {
-    required: v.required,
-    invalidEmail: v.invalidEmail,
-    tooLong: v.tooLong({ maximum: 50 }),
-    tooShort: v.tooShort({ minimum: 8 }),
-  }
-})
-// every background word in every language: [['Save', 'Speichern', …], …]
-const words = Object.keys(text.background).map((key) =>
-  site.languages.map((l) => read(l).background[key as keyof typeof text.background]),
-)
-const data = { lang, strings, messages, words, headline: each((l) => read(l).hero.title) }
-const json = JSON.stringify(data).replaceAll('<', '\\u003c')
+
+// The texts of the hero example, rendered below it with Intl like the real formatter.
+const CHECKOUT: Record<Language, string> = {
+  en: 'Checkout',
+  de: 'Zur Kasse',
+  es: 'Pagar',
+  ja: '購入手続き',
+  pl: 'Do kasy',
+}
+const TOTAL: Record<Language, string> = {
+  en: 'Total',
+  de: 'Summe',
+  es: 'Total',
+  ja: '合計',
+  pl: 'Razem',
+}
+const START_TOTAL = 1234.5
+const money = (l: Language, value: number) =>
+  `${TOTAL[l]} ${new Intl.NumberFormat(l, { style: 'currency', currency: 'EUR' }).format(value)}`
+
+const hero = `import { group, p, t } from './setup'
+
+export const cart = group(
+  t('Checkout', { de: 'Zur Kasse', es: 'Pagar', ja: '購入手続き', pl: 'Do kasy' }),
+  t(\`Total \${p('total').currency('EUR')}\`, {
+    de: \`Summe \${p('total').currency('EUR')}\`,
+    es: \`Total \${p('total').currency('EUR')}\`,
+    ja: \`合計 \${p('total').currency('EUR')}\`,
+    pl: \`Razem \${p('total').currency('EUR')}\`,
+  }),
+)`
+
+const missing = `t('Save', { de: 'Speichern', es: 'Guardar', ja: '保存' })`
+const wrongParam = `t('Hello {{name}}', {
+  de: 'Hallo {{nmae}}',
+  es: 'Hola {{name}}',
+  ja: 'こんにちは {{name}}',
+  pl: 'Cześć {{name}}',
+})`
+const duplicate = `export const actions = group(
+  t('Save', { de: 'Speichern', es: 'Guardar', ja: '保存', pl: 'Zapisz' }),
+  t('Save', { de: 'Sichern', es: 'Guardar', ja: '保存', pl: 'Zapisz' }),
+)`
+const typo = `const cart = lang((l) => l.cart)
+
+cart.Chekout`
+
+const setup = `export const { t, p, group, pickLang } = createI18n({
+  languages: ['en', 'de', 'es', 'ja', 'pl'],
+  base: 'en',
+  parameter: (defineParam) => ({
+    date: defineParam<Date, 'short' | 'long'>((lang, value, style) =>
+      new Intl.DateTimeFormat(lang, { dateStyle: style }).format(value),
+    ),
+    currency: defineParam<number, string>((lang, value, currency) =>
+      new Intl.NumberFormat(lang, { style: 'currency', currency }).format(value),
+    ),
+  }),
+})`
+const call = `const cart = pickLang(TRANSLATIONS, 'de')((l) => l.cart)
+
+cart['Total {{total}}']({ total: 1234.5 }) // 'Summe 1.234,50 €'
+cart['Total {{total}}']({ total: '12' })`
+
+const hover = `const cart = pickLang(TRANSLATIONS, locale)((l) => l.cart)
+
+button.textContent = cart.Checkout
+toast(cart.)`
+
+const vueSetup = `import { createUseLang } from '@falcondev-oss/lang-vue'
+import { ref } from 'vue'
+
+export const locale = ref<Language>('en')
+export const useLang = createUseLang(i18n, locale, TRANSLATIONS)`
+const vueUse = `<script setup lang="ts">
+import { locale, useLang } from '~/lang'
+
+const cart = useLang((l) => l.cart)
+</script>
+
+<template>
+  <button>{{ cart.Checkout }}</button>
+  <button @click="locale = 'de'">Deutsch</button>
+</template>`
+const reactSetup = `import { createLangContext } from '@falcondev-oss/lang-react'
+
+export const { LangProvider, useLang } = createLangContext(i18n, TRANSLATIONS)`
+const reactUse = `function CheckoutButton() {
+  const cart = useLang((l) => l.cart)
+  return <button>{cart.Checkout}</button>
+}
+
+export const App = () => (
+  <LangProvider lang={locale}>
+    <CheckoutButton />
+  </LangProvider>
+)`
+const nativeUse = `function CheckoutButton() {
+  const cart = useLang((l) => l.cart)
+  return (
+    <Pressable>
+      <Text>{cart.Checkout}</Text>
+    </Pressable>
+  )
+}`
+
+const facts = [
+  { title: text.facts.json, body: text.facts.jsonBody, href: `${base}/how-it-works` },
+  { title: text.facts.zod, body: text.facts.zodBody, href: `${base}/guide/zod` },
+  { title: text.facts.server, body: text.facts.serverBody, href: `${base}/guide/server` },
+  {
+    title: text.facts.scale,
+    body: text.facts.scaleBody,
+    href: `${base}/guide/organizing#large-projects`,
+  },
+]
 ---
 
-<div class="landing not-content">
-  <canvas class="dither" aria-hidden="true" data-dither></canvas>
-  <div class="bg-words" aria-hidden="true" data-words></div>
+<div class="landing not-content" data-landing>
+  <canvas class="dither" aria-hidden="true"></canvas>
+
   <section class="hero">
     <div class="hero-top">
-      <h1 id="_top" data-headline>{text.hero.title}</h1>
+      <h1 data-decode>{text.title}</h1>
       <div>
-        <p class="lede" set:html={text.hero.lede({ t: '<code>t()</code>' })} />
+        <p class="lede">{text.lede}</p>
         <div class="actions">
-          <a class="button primary" href={`${base}/getting-started`}>{text.hero['Get started']}</a>
-          <div class="install">
-            <b>$</b>{install}<button type="button" aria-label={text.hero['Copy install command']} data-copy={install} set:html={copyIcon} />
-          </div>
+          <a class="button primary" href={`${base}/getting-started`}>{text.start}</a>
+          <a class="button" href={repo}>GitHub</a>
+          <span class="install">
+            <span><b>$</b> {install}</span>
+            <button type="button" data-copy={install} aria-label={text.copy}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+                ><rect x="9" y="9" width="12" height="12" rx="2"></rect><path
+                  d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg
+              >
+            </button>
+          </span>
         </div>
       </div>
     </div>
 
-    <div class="book-scroll" data-book>
-      <div class="book" data-playground>
-        <div class="book-side">
-          <ol class="book-list" data-list></ol>
-          <p class="scroll-hint" aria-hidden="true"><span class="chev"></span>{pg.scrollHint}</p>
+    <div class="demo">
+      <CodeBox file="lang/translations.ts" fw="lang-core" code={hero} />
+      <div class="quad">
+        <div class="quad-bar">
+          <span>{text.live}</span>
+          <label
+            ><code>total</code>
+            <input type="number" value={START_TOTAL} step="0.01" data-total />
+          </label>
         </div>
-        <div class="book-stage">
-          <div class="book-head">
-            <div class="seg" data-fw role="group" aria-label={pg.ui.Framework}>
-              <button type="button" aria-pressed="true" data-fw="vue">Vue</button>
-              <button type="button" aria-pressed="false" data-fw="react">React</button>
+        {
+          LANGS.map((l) => (
+            <div class="quad-row" lang={l}>
+              <span class={l}>{l}</span>
+              <div class="q ui">
+                <span class="ui-btn">{CHECKOUT[l]}</span>
+                <span class="ui-total" data-money={l} data-label={TOTAL[l]}>
+                  {money(l, START_TOTAL)}
+                </span>
+              </div>
             </div>
-            <span class="step" data-step></span>
-            <span class="hint" set:html={pg.hint({ code: '<code>text.</code>' })} />
-          </div>
-          <div class="ed" data-trans></div>
-          <div class="book-two">
-            <div class="ed" data-use></div>
-            <div class="quad" data-render></div>
-          </div>
-        </div>
+          ))
+        }
       </div>
     </div>
   </section>
 
-  <section class="sec">
-    <div class="zod">
-      <div data-reveal>
-        <h2 data-decode>{text.zod.title}</h2>
-        <p class="lede2">{text.zod.body}</p>
-        <p class="lede2 dim">{text.zod.hint}</p>
-        <a class="text-link" href={`${base}/guide/zod`}>{text.zod['Zod guide →']}</a>
+  <section class="sec pair" data-reveal>
+    <div>
+      <h2>{text.errors.title}</h2>
+      <p class="lede2">{text.errors.body}</p>
+      <div class="seg" role="group" data-cases="errors">
+        <button type="button" aria-pressed="true" data-show="language"
+          >{text.errors.language}</button
+        >
+        <button type="button" aria-pressed="false" data-show="parameter"
+          >{text.errors.parameter}</button
+        >
+        <button type="button" aria-pressed="false" data-show="duplicate"
+          >{text.errors.duplicate}</button
+        >
+        <button type="button" aria-pressed="false" data-show="typo">{text.errors.typo}</button>
       </div>
-      <div class="zplay" data-reveal>
-        <form class="zform" data-zod-form novalidate>
-          <div class="zrow">
-            <div class="seg" data-zod-lang role="group" aria-label={text.zod['Form language']}></div>
-            <small>{text.zod['live, nothing is sent']}</small>
-          </div>
-          <label><span>{text.zod.Name} <code>max 50</code></span><input name="name" autocomplete="off" value="" /><p class="ui-msg" aria-live="polite"></p></label>
-          <label><span>{text.zod.Email}</span><input name="email" autocomplete="off" value="mia@example" /><p class="ui-msg" aria-live="polite"></p></label>
-          <label><span>{text.zod.Password} <code>min 8</code></span><input name="password" type="password" autocomplete="off" value="hunter2" /><p class="ui-msg" aria-live="polite"></p></label>
-        </form>
-        <div class="ed" data-zod-schema></div>
-      </div>
+    </div>
+    <div class="stack" data-group="errors">
+      <CodeBox
+        case="language"
+        file="lang/translations.ts"
+        code={missing}
+        sq={mark(missing, 0, '{ de: ')}
+        status={{
+          kind: 'bad',
+          text: "Property 'pl' is missing in type '{ de: string; es: string; ja: string; }' but required in type '{ de: string; es: string; ja: string; pl: string; }'.",
+        }}
+      />
+      <CodeBox
+        case="parameter"
+        hidden
+        file="lang/translations.ts"
+        code={wrongParam}
+        sq={mark(wrongParam, 1, "'Hallo {{nmae}}'")}
+        status={{
+          kind: 'bad',
+          text: 'Type \'"Hallo {{nmae}}"\' is not assignable to type \'"Missing parameter {{name}} from the base text" | "Unknown parameter {{nmae}}: the base text has no such parameter"\'.',
+        }}
+      />
+      <CodeBox
+        case="duplicate"
+        hidden
+        file="lang/translations.ts"
+        code={duplicate}
+        sq={mark(duplicate, 2, "t('Save'")}
+        status={{
+          kind: 'bad',
+          text: 'Type \'TextResult<"Save", …>\' is not assignable to type \'"Duplicate key in group(): Save"\'.',
+        }}
+      />
+      <CodeBox
+        case="typo"
+        hidden
+        file="CartPage.ts"
+        code={typo}
+        sq={mark(typo, 2, 'Chekout')}
+        status={{
+          kind: 'bad',
+          text: "Property 'Chekout' does not exist on type 'Translated<…>'. Did you mean 'Checkout'?",
+        }}
+      />
     </div>
   </section>
 
-  <section class="sec">
-    <div class="safety">
-      <div class="ed" data-safety data-reveal></div>
-      <div data-reveal>
-        <h2 data-decode>{text.safety.title}</h2>
-        <p class="lede2" set:html={text.safety.body({ t: '<code>t()</code>' })} />
+  <section class="sec pair" data-reveal>
+    <div>
+      <h2>{text.params.title}</h2>
+      <p class="lede2">{text.params.body}</p>
+    </div>
+    <div class="stack">
+      <CodeBox file="lang/setup.ts" fw="lang-core" code={setup} />
+      <CodeBox
+        file="CartPage.ts"
+        code={call}
+        sq={mark(call, 3, "total: '12'")}
+        status={{ kind: 'bad', text: "Type 'string' is not assignable to type 'number'." }}
+      />
+    </div>
+  </section>
+
+  <section class="sec pair" data-reveal>
+    <div>
+      <h2>{text.hover.title}</h2>
+      <p class="lede2">{text.hover.body}</p>
+    </div>
+    <CodeBox
+      file="CartPage.ts"
+      code={hover}
+      tip={{
+        line: 2,
+        text: '(property) Checkout:\n  | "[de]: Zur Kasse"\n  | "[en]: Checkout"\n  | "[es]: Pagar"\n  | "[ja]: 購入手続き"\n  | "[pl]: Do kasy"',
+      }}
+      complete={{
+        line: 3,
+        items: [
+          { label: 'Checkout', detail: '"[de]: Zur Kasse" | …' },
+          { label: 'Total {{total}}', detail: '(params: { total: number }) => string' },
+        ],
+        doc: '[en]: Checkout\n[de]: Zur Kasse\n[es]: Pagar\n[ja]: 購入手続き\n[pl]: Do kasy',
+      }}
+    />
+  </section>
+
+  <section class="sec pair" data-reveal>
+    <div>
+      <h2>{text.frameworks.title}</h2>
+      <p class="lede2">{text.frameworks.body}</p>
+      <div class="seg" role="group" data-cases="frameworks">
+        <button type="button" aria-pressed="true" data-show="vue">Vue</button>
+        <button type="button" aria-pressed="false" data-show="react">React</button>
+        <button type="button" aria-pressed="false" data-show="native">React Native</button>
       </div>
+    </div>
+    <div class="stack" data-group="frameworks">
+      <CodeBox case="vue" file="lang/index.ts" fw="lang-vue" code={vueSetup} />
+      <CodeBox case="vue" file="CheckoutButton.vue" code={vueUse} />
+      <CodeBox case="react" hidden file="lang/index.ts" fw="lang-react" code={reactSetup} />
+      <CodeBox case="react" hidden file="App.tsx" code={reactUse} />
+      <CodeBox case="native" hidden file="lang/index.ts" fw="lang-react" code={reactSetup} />
+      <CodeBox case="native" hidden file="CheckoutButton.tsx" code={nativeUse} />
+    </div>
+  </section>
+
+  <section class="sec" data-reveal>
+    <div class="facts">
+      {
+        facts.map((fact) => (
+          <a href={fact.href}>
+            <h3>{fact.title}</h3>
+            <p>{fact.body}</p>
+          </a>
+        ))
+      }
     </div>
   </section>
 
   <section class="sec closing" data-reveal>
-    <h2 data-decode>{text.closing.title}</h2>
+    <h2>{text.closing}</h2>
     <div class="actions">
-      <a class="button primary" href={`${base}/getting-started`}>{text.closing.guide}</a>
-      <a class="button" href={repo}>GitHub</a>
+      <a class="button primary" href={`${base}/getting-started`}>{text.start}</a>
+      <a class="button" href={`${base}/guide/texts`}>{text.guide}</a>
     </div>
-    <p class="foot" set:html={text.closing.foot({ by: '<a href="https://falcondev.io">falconDev</a>' })} />
+    <p class="foot">{text.foot}</p>
   </section>
-
-  <script type="application/json" data-landing set:html={json} />
 </div>
 
 <script>
-  import Lenis from 'lenis'
-  import 'lenis/dist/lenis.css'
-  import type { Language } from '../../i18n/lang'
-  import { initCopy, initDecodeOnScroll, initHeadline, initSafety, initZodForm, type ZodMessages } from './page'
-  import { initPlayground, type PlaygroundStrings } from './playground'
+  import { decode } from './decode'
   import { initDither } from './dither'
-  import { initWords } from './words'
 
-  const landing = document.querySelector<HTMLElement>('.landing')!
-  const data = JSON.parse(landing.querySelector('[data-landing]')!.textContent!) as {
-    lang: Language
-    strings: PlaygroundStrings
-    messages: ZodMessages
-    headline: Record<Language, string>
-    words: string[][]
-  }
-  landing.classList.add('js')
-  initDither(landing.querySelector('[data-dither]')!)
-  initWords(landing.querySelector('[data-words]')!, data.words)
+  const root = document.querySelector<HTMLElement>('[data-landing]')!
+  root.classList.add('js')
 
-  // smooth scrolling, unless the reader asked for less motion
-  const lenis = matchMedia('(prefers-reduced-motion: reduce)').matches ? null : new Lenis({ autoRaf: true })
-  const scroller = {
-    scrollTo: (y: number, done: () => void) => {
-      if (lenis) return lenis.scrollTo(y, { duration: 1.1, onComplete: done })
-      scrollTo({ top: y, behavior: 'instant' })
-      done()
-    },
-    onScroll: (fn: () => void) => addEventListener('scroll', fn, { passive: true }),
-  }
+  const canvas = root.querySelector('canvas')
+  if (canvas) initDither(canvas)
+  decode(root.querySelector('[data-decode]'), { dur: 520, spread: 700 })
 
-  // blocks below the fold rise in once
   const io = new IntersectionObserver(
     (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue
-        e.target.classList.add('in')
-        io.unobserve(e.target)
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        entry.target.classList.add('in')
+        io.unobserve(entry.target)
       }
     },
-    { rootMargin: '0px 0px -12% 0px' },
+    { rootMargin: '0px 0px -10% 0px' },
   )
-  for (const el of landing.querySelectorAll('[data-reveal]')) io.observe(el)
+  for (const el of root.querySelectorAll('[data-reveal]')) io.observe(el)
 
-  void initHeadline(landing.querySelector('[data-headline]')!, data.headline, data.lang)
-  initDecodeOnScroll(landing.querySelectorAll<HTMLElement>('[data-decode]'))
-  initPlayground(landing.querySelector('[data-book]')!, data.strings, scroller)
-  initZodForm(
-    landing.querySelector('[data-zod-form]')!,
-    landing.querySelector('[data-zod-lang]')!,
-    landing.querySelector('[data-zod-schema]')!,
-    data.messages,
-    data.lang,
-  )
-  initSafety(landing.querySelector('[data-safety]')!)
-  initCopy(landing.querySelectorAll<HTMLButtonElement>('[data-copy]'))
+  // segmented controls show the files of one case
+  for (const seg of root.querySelectorAll<HTMLElement>('[data-cases]')) {
+    const group = root.querySelector(`[data-group="${seg.dataset.cases}"]`)
+    seg.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-show]')
+      if (!button || !group) return
+      for (const b of seg.querySelectorAll('[data-show]'))
+        b.setAttribute('aria-pressed', String(b === button))
+      for (const box of group.querySelectorAll<HTMLElement>('[data-case]'))
+        box.hidden = box.dataset.case !== button.dataset.show
+    })
+  }
+
+  // the total is formatted per language with Intl, like the currency parameter in the code
+  const input = root.querySelector<HTMLInputElement>('[data-total]')
+  input?.addEventListener('input', () => {
+    const value = input.valueAsNumber
+    if (Number.isNaN(value)) return
+    for (const el of root.querySelectorAll<HTMLElement>('[data-money]')) {
+      const lang = el.dataset.money!
+      const amount = new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' })
+      el.textContent = `${el.dataset.label} ${amount.format(value)}`
+    }
+  })
+
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]'))
+    button.addEventListener('click', () => navigator.clipboard.writeText(button.dataset.copy!))
 </script>

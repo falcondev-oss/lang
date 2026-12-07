@@ -1,4 +1,4 @@
-import type { Exact, IsUnion, Simplify } from 'type-fest'
+import type { Simplify } from 'type-fest'
 
 /** Marks an object as one translation. A plain value, so translation files stay serializable. */
 const MARK = '$$t'
@@ -83,8 +83,13 @@ type ParamType<Inner extends string> = Inner extends `${string}:${infer F}:${str
     : ''
 
 /** The text with every placeholder reduced to its name: `{{createdAt:date:"short"}}` → `{{createdAt}}`. */
-export type StripParams<S extends string> = S extends `${infer Head}{{${infer Inner}}}${infer Rest}`
-  ? `${Head}{{${ParamName<Inner>}}}${StripParams<Rest>}`
+// Texts without a typed placeholder like `{{d:date}}` are returned as they are, without parsing
+export type StripParams<S extends string> = S extends `${string}{{${string}:${string}`
+  ? StripTyped<S>
+  : S
+
+type StripTyped<S extends string> = S extends `${infer Head}{{${infer Inner}}}${infer Rest}`
+  ? `${Head}{{${ParamName<Inner>}}}${StripTyped<Rest>}`
   : S
 
 type ParamSignature<S extends string> = {
@@ -108,28 +113,41 @@ type UnknownParamTypes<S extends string, D extends ParamDefs> = Exclude<
   keyof D | ''
 >
 
-type CheckedText<S extends string, D extends ParamDefs> = [UnknownParamTypes<S, D>] extends [never]
-  ? S
-  : `Unknown parameter type '${UnknownParamTypes<S, D>}'. Define it in createI18n({ parameter })`
+/**
+ * Type of the base text of `t()`: the text itself, or an error message if it is invalid. Only typed
+ * placeholders like `{{d:date}}` can name an unknown type, so other texts skip the check.
+ */
+export type CheckedBase<
+  Base extends string,
+  D extends ParamDefs,
+> = Base extends `${string}{{${string}:${string}`
+  ? [UnknownParamTypes<Base, D>] extends [never]
+    ? Base
+    : `Unknown parameter type '${UnknownParamTypes<Base, D>}'. Define it in createI18n({ parameter })`
+  : Base
 
 type KeyObjectMessage = 'The key object of t() must have exactly one key'
 
+/** A key object passes when it has one key and its text names no unknown parameter type. */
 type KeyObjectCheck<Base, D extends ParamDefs> = [keyof Base] extends [never]
   ? KeyObjectMessage
-  : IsUnion<keyof Base> extends true
-    ? KeyObjectMessage
-    : [UnknownParamTypes<Base[keyof Base] & string, D>] extends [never]
-      ? unknown
-      : CheckedText<Base[keyof Base] & string, D>
+  : [Several<keyof Base>] extends [never]
+    ? Base[keyof Base] extends `${string}{{${string}:${string}`
+      ? { [K in keyof Base]: CheckedBase<Base[K] & string, D> }
+      : unknown
+    : KeyObjectMessage
 
 /**
- * Type of the base text of `t()`: the text itself, or an error message if it is invalid. A key
- * object is intersected with its check instead; `Base` must stay at the top level of this type,
- * or TypeScript does not infer the object with literal types.
+ * First argument of the full `t()` signature: a text or a `{ key: text }` object. A key object is
+ * intersected with its check; `Base` must stay at the top level of this type, or TypeScript does
+ * not infer the object with literal types.
  */
-export type CheckedBase<Base, D extends ParamDefs> =
-  | (Base extends string ? CheckedText<Base, D> : never)
+type CheckedSource<Base, D extends ParamDefs> =
+  | (Base extends string ? CheckedBase<Base, D> : never)
   | (Base & (Base extends string ? never : KeyObjectCheck<Base, D>))
+
+/** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
+type SourceText<Base> = Base extends string ? Base : Base[keyof Base] & string
 
 type ParamTypeMessage<Name extends PropertyKey, F> = F extends ''
   ? `Parameter {{${Name & string}}} must have no type, like in the base text`
@@ -154,16 +172,85 @@ type ParamIssues<
       ]: `Unknown parameter {{${Name & string}}}: the base text has no such parameter`
     }[Exclude<keyof Own, keyof Base>]
 
-/** Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages. */
-export type CheckedOthers<S extends string, Others, Langs extends string> = {
-  [Lang in Langs]: Lang extends keyof Others
-    ? Others[Lang] extends string
-      ? [ParamIssues<S, Others[Lang]>] extends [never]
-        ? string
-        : `${ParamIssues<S, Others[Lang]>}`
-      : string
-    : string
-}
+/**
+ * Every placeholder of a text as `name` or `name:type`, without arguments: a union that is cheap
+ * to compare. Parsed in one pass.
+ */
+type Signature<S extends string> = S extends `${string}{{${infer Inner}}}${infer Rest}`
+  ? (Inner extends `${infer Name}:${infer F}:${string}` ? `${Name}:${F}` : Inner) | Signature<Rest>
+  : never
+
+// The messages of `ParamIssues` are only computed when the signatures differ. Distributes over a
+// union text, so every member is checked; a non-string text fails against `string` instead.
+type LangIssues<S extends string, Text> = Text extends string
+  ? [Signature<S>, Signature<Text>] extends [Signature<Text>, Signature<S>]
+    ? never
+    : `${ParamIssues<S, Text>}`
+  : never
+
+type LangCheck<S extends string, Text> = [LangIssues<S, Text>] extends [never]
+  ? string
+  : LangIssues<S, Text>
+
+/** `true` if some text does not match the pattern. Distributes: faster than relating the union. */
+type Misses<Texts, Pattern> = Texts extends Pattern ? never : true
+
+/** `true` if some text matches the pattern. Distributes over the texts. */
+type Matches<Texts, Pattern> = Texts extends Pattern ? true : never
+
+/**
+ * `never` if every text contains each placeholder of the base text `S` and has no other `{`. Then
+ * the placeholders of each text are exactly the ones of the base text. Walks the base text once:
+ * checks each distinct placeholder, and builds a pattern for texts with more `{` than these
+ * placeholders have (two per placeholder). `true` if a check fails, or if a base placeholder
+ * contains `{`.
+ */
+type PlaceholderMismatch<
+  S extends string,
+  Texts,
+  Seen = never,
+  More extends string = '',
+> = S extends `${string}{{${infer Inner}}}${infer Rest}`
+  ? Inner extends Seen
+    ? PlaceholderMismatch<Rest, Texts, Seen, More>
+    : Inner extends `${string}{${string}`
+      ? true
+      : Misses<Texts, `${string}{{${Inner}}}${string}`> extends never
+        ? PlaceholderMismatch<Rest, Texts, Seen | Inner, `${More}${string}{${string}{`>
+        : true
+  : Matches<Texts, `${More}${string}{${string}`>
+
+/**
+ * Checks all languages at once, on the union of their texts, without parsing them. Translations that
+ * fail this (also valid ones, like placeholders with other arguments) take the slow path, which
+ * compares parameter signatures per language. A text typed `string` would absorb the other texts
+ * into the union, so it takes the slow path too.
+ */
+type AllValid<S extends string, Others, Langs extends string> = keyof Others extends Langs
+  ? [Langs] extends [keyof Others]
+    ? string extends Others[keyof Others]
+      ? false
+      : PlaceholderMismatch<S, Others[keyof Others]> extends never
+        ? true
+        : false
+    : false
+  : false
+
+/**
+ * Constraint of the other languages of `t()`. A text with wrong parameters resolves to messages.
+ * A key that is not one of `Langs` resolves to `never`. Valid translations take a fast path that
+ * skips the check per language.
+ */
+export type CheckedOthers<S extends string, Others, Langs extends string> =
+  AllValid<S, Others, Langs> extends true
+    ? Record<Langs, string>
+    : {
+        [Lang in Langs | keyof Others]: Lang extends Langs
+          ? Lang extends keyof Others
+            ? LangCheck<S, Others[Lang]>
+            : string
+          : never
+      }
 
 type ItemKey<Item, B extends string> = Item extends TranslationEntry
   ? Item extends Record<B, infer Key extends string>
@@ -171,44 +258,81 @@ type ItemKey<Item, B extends string> = Item extends TranslationEntry
     : never
   : keyof Item & string
 
-type DuplicateKeys<
-  Items extends readonly unknown[],
-  B extends string,
-  Seen = never,
-> = Items extends readonly [infer Head, ...infer Rest]
-  ? | (StripParams<ItemKey<Head, B>> & Seen)
-    | DuplicateKeys<Rest, B, Seen | StripParams<ItemKey<Head, B>>>
-  : never
+type NestedKeyMessage = 'Nested object in group() must have exactly one key'
+
+/** The key of an item, or the error message if it has not exactly one key. */
+type ValidKey<Key extends string> = [Key] extends [never]
+  ? NestedKeyMessage
+  : [Several<Key>] extends [never]
+    ? StripParams<Key>
+    : NestedKeyMessage
+
+/** `T` if it is a union of several members, else `never`. */
+type Several<T, All = T> = T extends unknown ? ([All] extends [T] ? never : T) : never
+
+/** The key of each item, as a tuple of strings. */
+type ItemKeys<Items extends readonly unknown[], B extends string> = {
+  [I in keyof Items]: Items[I] extends TranslationEntry
+    ? ValidKey<Items[I][B & keyof Items[I]] & string>
+    : ValidKey<keyof Items[I] & string>
+}
+
+// Key → index of every item with that key. Items with the same key merge into a union of indices.
+// Built from plain key strings: an `as` clause over the items themselves makes each lookup O(n).
+type KeyIndices<Keys extends readonly unknown[]> = {
+  [I in keyof Keys & `${number}` as Keys[I] & string]: I
+}
+
+/** Indices of the items whose key is used more than once. */
+type DuplicateIndices<Indices> = { [K in keyof Indices]: Several<Indices[K]> }[keyof Indices]
+
+type GroupErrors<Keys extends readonly unknown[], Duplicates> = {
+  [I in keyof Keys]: Keys[I] extends NestedKeyMessage
+    ? NestedKeyMessage
+    : I extends Duplicates
+      ? `Duplicate key in group(): ${Keys[I] & string}`
+      : unknown
+}
 
 // Maps each `group()` argument to an error string if it is invalid. Intersected with the arguments,
-// so the error shows up at the offending argument.
-export type GroupCheck<Items extends readonly unknown[], B extends string> = {
-  [I in keyof Items]: [ItemKey<Items[I], B>] extends [never]
-    ? 'Nested object in group() must have exactly one key'
-    : IsUnion<ItemKey<Items[I], B>> extends true
-      ? 'Nested object in group() must have exactly one key'
-      : StripParams<ItemKey<Items[I], B>> extends DuplicateKeys<Items, B>
-        ? `Duplicate key in group(): ${StripParams<ItemKey<Items[I], B>>}`
-        : unknown
-}
+// so the error shows up at the offending argument. Valid arguments resolve to `unknown`, so the
+// common case costs no tuple comparison.
+export type GroupCheck<Items extends readonly unknown[], B extends string> =
+  ItemKeys<Items, B> extends infer Keys extends readonly unknown[]
+    ? DuplicateIndices<KeyIndices<Keys>> extends infer Duplicates
+      ? [Duplicates] extends [never]
+        ? NestedKeyMessage extends Keys[number]
+          ? GroupErrors<Keys, Duplicates>
+          : unknown
+        : GroupErrors<Keys, Duplicates>
+      : never
+    : never
 
 // A text in a group drops its base text: the key already is the base text
 export type GroupType<Items extends readonly object[], B extends string> = Simplify<{
   [Item in Items[number] as ItemKey<Item, B>]: Item extends TranslationEntry
-    ? Simplify<Omit<Item, B>>
+    ? { [K in Exclude<keyof Item, B>]: Item[K] }
     : Item[keyof Item]
 }>
 
-type BaseText<Key extends string, E, B extends string> =
-  E extends Record<B, infer S extends string> ? S : Key
+type BaseText<Key extends string, E, B extends string> = B extends keyof E ? E[B] & string : Key
 
-type TranslatedText<S extends string, E, L extends string, B extends L, D extends ParamDefs> = [
-  Placeholders<S>,
-] extends [never]
-  ? { [Lang in L]: `[${Lang}]: ${Lang extends B ? S : E[Lang & keyof E] & string}` }[L]
-  : ((params: Params<S, D>) => string) & {
+/** `"[en]: Save" | "[de]: Speichern"`: distributes over the languages. */
+type LangTexts<S extends string, E, L extends string, B extends string> = L extends B
+  ? `[${L}]: ${S}`
+  : `[${L}]: ${E[L & keyof E] & string}`
+
+type TranslatedText<
+  S extends string,
+  E,
+  L extends string,
+  B extends L,
+  D extends ParamDefs,
+> = S extends `${string}{{${string}}}${string}`
+  ? ((params: Params<S, D>) => string) & {
       [Lang in L]: StripParams<Lang extends B ? S : E[Lang & keyof E] & string>
     }
+  : LangTexts<S, E, L, B>
 
 /**
  * Result type of `pickLang()`: every translation becomes a string, or a function for texts with
@@ -232,7 +356,8 @@ export interface PickedLang<T, L extends string, B extends L, D extends ParamDef
   /** All translations in the picked language. */
   (): Translated<T, L, B, D>
   /** The subtree returned by `scope`, in the picked language. */
-  <Scoped extends Subtree>(scope: (translations: T) => Scoped): Translated<Scoped, L, B, D>
+  // NoInfer: else every call walks the whole tree to infer from the parameter type
+  <Scoped extends Subtree>(scope: (translations: NoInfer<T>) => Scoped): Translated<Scoped, L, B, D>
 }
 
 /** The part of a `createI18n()` instance that framework adapters need. */
@@ -248,20 +373,22 @@ export type CheckedName<Name extends string> = Name extends `${string}${':' | '{
   ? 'Parameter names must not contain : { }'
   : Name
 
-/** The base text of a `t()` call: the text itself, or the value of a `{ key: text }` object. */
-type SourceText<Base> = Base extends string ? Base : Base[keyof Base] & string
-
-// `const` type parameters infer readonly properties; hovers read better without them
-type Entry<Text, Others, B extends string> = {
-  -readonly [K in keyof (TranslationEntry & Record<B, Text> & Others)]: (TranslationEntry &
-    Record<B, Text> &
-    Others)[K]
+/**
+ * The result of `t()`. `const` type parameters infer readonly properties; hovers read better
+ * without them. One mapped type with a conditional is cheaper to resolve than an intersection.
+ */
+export type TextResult<Text, Others, B extends string> = {
+  -readonly [K in typeof MARK | B | keyof Others]: K extends B
+    ? Text
+    : K extends keyof Others
+      ? Others[K]
+      : 1
 }
 
-/** The result of `t()`: one text, or a `{ key: text }` object for the keyed form. */
-export type TextResult<Base, Others, B extends string> = Base extends string
-  ? Entry<Base, Others, B>
-  : { -readonly [K in keyof Base]: Entry<Base[K], Others, B> }
+/** The result of the full `t()` signature: one text, or a `{ key: text }` object. */
+type SourceResult<Base, Others, B extends string> = Base extends string
+  ? TextResult<Base, Others, B>
+  : { -readonly [K in keyof Base]: TextResult<Base[K], Others, B> }
 
 /** Defines a parameter type: how a value is formatted, and which argument it takes. */
 export type DefineParam<L extends string> = <Value, Arg extends ParamArg = undefined>(
@@ -344,6 +471,8 @@ export function createI18n<
     ) as ParamBuilder<Name, Defs>
   }
 
+  // Plain texts resolve on the first signature, so they skip the checks of the keyed form. The second
+  // signature takes both forms, so its errors also describe a wrong plain text.
   /**
    * Defines one text. The first argument is the base-language text, the second the other languages.
    * Every language must use the same parameters with the same types.
@@ -355,24 +484,19 @@ export function createI18n<
    * t({ cancel: 'Cancel' }, { de: 'Abbrechen' }) // { cancel: { $$t: 1, en: 'Cancel', de: 'Abbrechen' } }
    */
   function t<
+    const Base extends string,
+    const Others extends CheckedOthers<Base, Others, Exclude<Languages, BaseLanguage>>,
+  >(base: CheckedBase<Base, Defs>, translations: Others): TextResult<Base, Others, BaseLanguage>
+  function t<
     const Base extends string | Record<string, string>,
-    const Others extends Exact<
-      CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
-      Others
-    >,
-  >(base: CheckedBase<Base, Defs>, translations: Others) {
-    if (typeof base === 'string')
-      return { [MARK]: 1, [baseLanguage]: base, ...(translations as object) } as never
-
+    const Others extends CheckedOthers<SourceText<Base>, Others, Exclude<Languages, BaseLanguage>>,
+  >(base: CheckedSource<Base, Defs>, translations: Others): SourceResult<Base, Others, BaseLanguage>
+  function t(base: string | Record<string, string>, translations: object): object {
+    if (typeof base === 'string') return { [MARK]: 1, [baseLanguage]: base, ...translations }
     const [key, ...more] = Object.keys(base)
     if (key === undefined || more.length > 0)
       throw new Error('The key object of t() must have exactly one key')
-    const entry = {
-      [MARK]: 1,
-      [baseLanguage]: (base as Record<string, string>)[key],
-      ...(translations as object),
-    }
-    return { [key]: entry } as TextResult<Base, Others, BaseLanguage>
+    return { [key]: { [MARK]: 1, [baseLanguage]: base[key], ...translations } }
   }
 
   type GroupItem = TranslationEntry | TranslationTree

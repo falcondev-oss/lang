@@ -1,13 +1,22 @@
 /**
  * Dither decode, after ascii-reveal's `dither` preset: waiting text holds still as shaded blocks
  * and resolves once, left to right. The real text stays in the DOM the whole time, so layout,
- * selection and search engines see it.
+ * selection and search engines see it. The shaded blocks are drawn in a layer on top of the
+ * letters: a pseudo-element inside each letter would break the font's kerning, and the text would
+ * shift once it resolves.
  */
 const RAMP = '░▒▓█'
 const SCRAMBLE = '░▒▓'
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-type Cell = { el: HTMLSpanElement; start: number; end: number; last: number; done: boolean }
+type Cell = {
+  el: HTMLSpanElement
+  glyph: HTMLSpanElement
+  start: number
+  end: number
+  last: number
+  done: boolean
+}
 type Job = { cells: Cell[]; playing: boolean; t0: number; finish: () => void }
 
 const jobs = new Set<Job>()
@@ -31,6 +40,7 @@ function frame(now: number) {
       if (t >= c.end) {
         c.done = true
         c.el.classList.remove('sc')
+        c.glyph.remove()
         continue
       }
       left++
@@ -41,7 +51,7 @@ function frame(now: number) {
         k < 0.5
           ? RAMP[Math.min(RAMP.length - 1, Math.floor((k / 0.5) * RAMP.length))]
           : pick(SCRAMBLE)
-      c.el.setAttribute('data-g', glyph ?? '')
+      c.glyph.textContent = glyph ?? ''
     }
     if (!left) {
       jobs.delete(job)
@@ -83,13 +93,31 @@ export function decode(
       const span = document.createElement('span')
       span.className = 'sc'
       span.textContent = ch
-      span.setAttribute('data-g', pick(SCRAMBLE))
       fragment.append(span)
-      cells.push({ el: span, start: 0, end: 0, last: 0, done: false })
+      const glyph = document.createElement('span')
+      glyph.className = 'sc-g'
+      glyph.textContent = pick(SCRAMBLE)
+      cells.push({ el: span, glyph, start: 0, end: 0, last: 0, done: false })
     }
     if (buffer) fragment.append(buffer)
     node.replaceWith(fragment)
   }
+  // one block per letter, placed over the letter's box
+  const layer = document.createElement('span')
+  layer.className = 'sc-layer'
+  layer.setAttribute('aria-hidden', 'true')
+  const box = el.getBoundingClientRect()
+  for (const c of cells) {
+    const r = c.el.getBoundingClientRect()
+    Object.assign(c.glyph.style, {
+      left: `${r.left - box.left}px`,
+      top: `${r.top - box.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+    })
+    layer.append(c.glyph)
+  }
+  el.append(layer)
   const n = cells.length || 1
   cells.forEach((c, i) => {
     c.start = delay + (i / n) * spread
@@ -100,6 +128,7 @@ export function decode(
     playing: !wait,
     t0: performance.now(),
     finish() {
+      layer.remove()
       for (const c of cells) if (c.el.isConnected) c.el.replaceWith(c.el.textContent ?? '')
       el.normalize()
       if (owner.get(el) === job) owner.delete(el)
