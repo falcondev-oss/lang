@@ -53,11 +53,12 @@ console.log(formLang['Created on {{createdAt}}']({ createdAt: new Date() }))
 
 ## Packages
 
-| Package                                       | For                                             |
-| --------------------------------------------- | ----------------------------------------------- |
-| [`@falcondev-oss/lang-core`](packages/core)   | Defining translations; framework-agnostic usage |
-| [`@falcondev-oss/lang-vue`](packages/vue)     | Vue: `useLang()` returns a `ComputedRef`        |
-| [`@falcondev-oss/lang-react`](packages/react) | React and React Native: provider and hook       |
+| Package                                         | For                                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| [`@falcondev-oss/lang-core`](packages/core)     | Defining translations; framework-agnostic usage                        |
+| [`@falcondev-oss/lang-vue`](packages/vue)       | Vue: `useLang()` returns a `ComputedRef`                               |
+| [`@falcondev-oss/lang-react`](packages/react)   | React and React Native: provider and hook                              |
+| [`@falcondev-oss/lang-native`](packages/native) | Native iOS (Swift) and Android (Kotlin) apps: generates the text files |
 
 Start with the [core README](packages/core/README.md).
 
