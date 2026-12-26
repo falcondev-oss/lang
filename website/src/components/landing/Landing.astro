@@ -124,6 +124,35 @@ const nativeUse = `function CheckoutButton() {
   )
 }`
 
+// the output for the cart texts of the hero example
+const nativeScript = (target: string) => `import { generateNativeTexts } from '@falcondev-oss/lang-native'
+
+await generateNativeTexts({
+  i18n,
+  translations: TRANSLATIONS,
+  params: { currency: 'string' },
+  ${target},
+})`
+const iosScript = nativeScript("ios: { resources: 'ios/Resources', swift: 'ios/Texts.swift' }")
+const iosGenerated = `enum L {
+    enum cart {
+        /// Checkout
+        static var checkout: String { localized("cart.checkout") }
+        static func total(total: String) -> String { … }
+    }
+}`
+const iosUse = `Button(L.cart.checkout) { pay() }
+Text(L.cart.total(total: price.formatted(.currency(code: "EUR"))))`
+const androidScript = nativeScript("android: { res: 'android/app/src/main/res' }")
+const androidGenerated = `<resources>
+  <string name="cart_checkout" formatted="false">"Zur Kasse"</string>
+  <string name="cart_total">"Summe %1$s"</string>
+</resources>`
+const androidUse = `Button(onClick = ::pay) {
+    Text(stringResource(R.string.cart_checkout))
+}
+Text(stringResource(R.string.cart_total, price))`
+
 const facts = [
   { title: text.facts.json, body: text.facts.jsonBody, href: `${base}/how-it-works` },
   { title: text.facts.zod, body: text.facts.zodBody, href: `${base}/guide/zod` },
@@ -303,6 +332,8 @@ const facts = [
         <button type="button" aria-pressed="true" data-show="vue">Vue</button>
         <button type="button" aria-pressed="false" data-show="react">React</button>
         <button type="button" aria-pressed="false" data-show="native">React Native</button>
+        <button type="button" aria-pressed="false" data-show="ios">Swift</button>
+        <button type="button" aria-pressed="false" data-show="android">Kotlin</button>
       </div>
     </div>
     <div class="stack" data-group="frameworks">
@@ -312,6 +343,12 @@ const facts = [
       <CodeBox case="react" hidden file="App.tsx" code={reactUse} />
       <CodeBox case="native" hidden file="lang/index.ts" fw="lang-react" code={reactSetup} />
       <CodeBox case="native" hidden file="CheckoutButton.tsx" code={nativeUse} />
+      <CodeBox case="ios" hidden file="scripts/native-texts.ts" fw="lang-native" code={iosScript} />
+      <CodeBox case="ios" hidden file="ios/Texts.swift" fw={text.frameworks.generated} code={iosGenerated} />
+      <CodeBox case="ios" hidden file="CartView.swift" code={iosUse} />
+      <CodeBox case="android" hidden file="scripts/native-texts.ts" fw="lang-native" code={androidScript} />
+      <CodeBox case="android" hidden file="res/values-de/texts.xml" fw={text.frameworks.generated} code={androidGenerated} />
+      <CodeBox case="android" hidden file="CartScreen.kt" code={androidUse} />
     </div>
   </section>
 

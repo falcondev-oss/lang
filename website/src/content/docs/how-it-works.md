@@ -39,3 +39,5 @@ Hovering any text in the editor shows every language. At runtime the value is th
 ## No codegen
 
 Translations are TypeScript. They are bundled like any other module, tree-shaken like any other module, and refactored with the editor's rename. Splitting them into files is up to you, see [Organizing translations](/guide/organizing).
+
+The one exception are native iOS and Android apps, which cannot run TypeScript. For them a script writes the tree as [Swift and Kotlin resources](/frameworks/native).

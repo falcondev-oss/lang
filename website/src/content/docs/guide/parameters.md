@@ -1,6 +1,6 @@
 ---
 title: Parameters
-description: 'Placeholders like {{amount}} for values, typed parameters for dates, numbers and currencies, and the checks that keep every language in sync.'
+description: 'Placeholders like {{amount}} for values, typed parameters for dates, numbers, currencies and plurals, and the checks that keep every language in sync.'
 ---
 
 ## Plain parameters
@@ -68,14 +68,40 @@ The key in the tree keeps the full placeholder. `pickLang()` reduces it to the n
 
 ## Plurals
 
-A text cannot choose between forms. Write one text per form and pick it in code, for example with `Intl.PluralRules`:
+Languages have different plural forms: English has two, Japanese one, Polish three for whole numbers. Define a parameter type that gets the forms of a language as its argument and picks one with `Intl.PluralRules`:
+
+```ts title="lang/setup.ts"
+/** `'one:# day|other:# days'` => `{ one: '# day', other: '# days' }` */
+export const pluralForms = (forms: string) =>
+  Object.fromEntries(forms.split('|').map((form) => form.split(':'))) as {
+    [Category in Intl.LDMLPluralRule]?: string
+  } & { other: string }
+
+export const i18n = createI18n({
+  languages: ['en', 'de', 'pl'],
+  base: 'en',
+  parameter: (defineParam) => ({
+    plural: defineParam<number, string>((lang, count, arg) => {
+      const forms = pluralForms(arg)
+      const form = forms[new Intl.PluralRules(lang).select(count)] ?? forms.other
+      return form.replaceAll('#', new Intl.NumberFormat(lang).format(count))
+    }),
+  }),
+})
+```
+
+Each language writes the forms it needs. A custom key keeps the forms out of the code that reads the text:
 
 ```ts
-const inbox = group(
-  t('1 new message', { de: '1 neue Nachricht' }),
-  t('{{count}} new messages', { de: '{{count}} neue Nachrichten' }),
+t(
+  { stops: `${p('count').plural('one:# stop|other:# stops')} to go` },
+  {
+    de: `Noch ${p('count').plural('one:# Halt|other:# Halte')}`,
+    pl: `Jeszcze ${p('count').plural('one:# przystanek|few:# przystanki|many:# przystanków|other:# przystanku')}`,
+  },
 )
 
-const text = lang((l) => l.inbox)
-const label = count === 1 ? text['1 new message'] : text['{{count}} new messages']({ count })
+lang((l) => l.trip).stops({ count: 5 }) // 'Jeszcze 5 przystanków'
 ```
+
+The same argument becomes real plural resources in [Swift and Kotlin](/frameworks/native).

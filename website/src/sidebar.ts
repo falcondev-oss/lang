@@ -14,6 +14,10 @@ export const sections = [
       'guide/organizing',
     ],
   },
-  { key: 'frameworks', label: 'Frameworks', items: ['frameworks/vue', 'frameworks/react'] },
+  {
+    key: 'frameworks',
+    label: 'Frameworks',
+    items: ['frameworks/vue', 'frameworks/react', 'frameworks/native'],
+  },
   { key: 'reference', label: 'Reference', items: ['reference/api', 'reference/errors'] },
 ] as const satisfies { key: string; label: string; items: string[] }[]

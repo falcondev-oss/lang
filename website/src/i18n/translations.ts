@@ -96,21 +96,27 @@ const landing = {
     ),
   },
   frameworks: {
-    title: t('Vue, React and React Native.', {
-      de: 'Vue, React und React Native.',
-      es: 'Vue, React y React Native.',
-      ja: 'Vue、React、React Native。',
-      pl: 'Vue, React i React Native.',
+    title: t('Vue, React, Swift and Kotlin.', {
+      de: 'Vue, React, Swift und Kotlin.',
+      es: 'Vue, React, Swift y Kotlin.',
+      ja: 'Vue、React、Swift、Kotlin。',
+      pl: 'Vue, React, Swift i Kotlin.',
     }),
     body: t(
-      'A core without dependencies and a small adapter per framework. Switch the language, and every component updates.',
+      'A core without dependencies and a small adapter for Vue, React and React Native. For native iOS and Android apps, a script writes the same texts as platform resources, with typed accessors in Swift.',
       {
-        de: 'Ein Kern ohne Abhängigkeiten und ein kleiner Adapter pro Framework. Wechsle die Sprache, und jede Komponente aktualisiert sich.',
-        es: 'Un núcleo sin dependencias y un adaptador pequeño por framework. Cambia el idioma y cada componente se actualiza.',
-        ja: '依存関係のないコアと、フレームワークごとの小さなアダプター。言語を切り替えると、すべてのコンポーネントが更新されます。',
-        pl: 'Rdzeń bez zależności i mały adapter dla każdego frameworka. Zmieniasz język, a każdy komponent się aktualizuje.',
+        de: 'Ein Kern ohne Abhängigkeiten und ein kleiner Adapter für Vue, React und React Native. Für native iOS- und Android-Apps schreibt ein Skript dieselben Texte als Plattform-Ressourcen, in Swift mit typisiertem Zugriff.',
+        es: 'Un núcleo sin dependencias y un adaptador pequeño para Vue, React y React Native. Para apps nativas de iOS y Android, un script escribe los mismos textos como recursos de la plataforma, con acceso tipado en Swift.',
+        ja: '依存関係のないコアと、Vue、React、React Native 用の小さなアダプター。ネイティブの iOS / Android アプリには、スクリプトが同じテキストをプラットフォームのリソースとして書き出し、Swift では型付きでアクセスできます。',
+        pl: 'Rdzeń bez zależności i mały adapter dla Vue, Reacta i React Native. Dla natywnych aplikacji iOS i Android skrypt zapisuje te same teksty jako zasoby platformy, w Swifcie z typowanym dostępem.',
       },
     ),
+    generated: t('generated', {
+      de: 'generiert',
+      es: 'generado',
+      ja: '自動生成',
+      pl: 'wygenerowane',
+    }),
   },
   facts: {
     json: t('Plain JSON', {
