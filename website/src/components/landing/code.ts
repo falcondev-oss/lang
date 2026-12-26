@@ -14,7 +14,10 @@ const RULES: [string, RegExp][] = [
   ['tpl', /`[^`]*`?/y],
   ['tag', /<\/?[A-Za-z][\w-]*|\/?>/y],
   ['pun', /\{\{|\}\}/y],
-  ['kw', /\b(?:import|from|export|const|function|return|type)\b(?![:])/y],
+  [
+    'kw',
+    /\b(?:import|from|export|const|function|return|type|await|static|enum|func|var)\b(?![:])/y,
+  ],
   ['lng', /\b(?:de|es|ja|pl|en)(?=:)/y],
   ['type', /\b(?:string|number|bigint|boolean|Date)\b/y],
   ['fn', /[A-Za-z_$][\w$]*(?=\()/y],

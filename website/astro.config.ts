@@ -22,7 +22,7 @@ export default defineConfig({
     starlight({
       title: 'lang',
       description:
-        'Type-safe i18n where the English text is the key. Write every text once next to its translations and read it back fully typed in Vue, React and React Native. No codegen, no JSON files.',
+        'Type-safe i18n where the English text is the key. Write every text once next to its translations and read it back fully typed in Vue, React, React Native, Swift and Kotlin. No string paths, no JSON files.',
       logo: { src: './src/assets/logo.svg' },
       favicon: '/logo.svg',
       defaultLocale: 'root',
